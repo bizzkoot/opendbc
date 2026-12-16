@@ -40,12 +40,22 @@ SEAL6_AREL_ABS_MAX = 4.0
 # expected for co-moving leads and are not sufficient evidence of a stale return.
 SEAL6_LOW_SPEED_V_EGO_MAX = 4.0   # match radard V_EGO_STATIONARY
 SEAL6_LOW_SPEED_YREL_ABS_MAX = 1.0  # keep low-speed radar points within the lead corridor
+SEAL6_STOPPED_V_EGO_MAX = 0.1  # m/s; only tighten lateral acceptance when fully stopped
+SEAL6_STOPPED_YREL_ABS_MAX = 0.5
 SEAL6_LOW_SPEED_SNAP_M = 1.25       # m; single-frame range jump with no vRel
 SEAL6_LOW_SPEED_CLOSE_DREL = 25.0
 SEAL6_LOW_SPEED_CLOSE_VALID_CNT = 10  # 0.5s @ 20Hz before publishing close tracks
 SEAL6_SIDE_RETURN_YREL_MIN = 0.45
-SEAL6_CENTER_RETURN_YREL_MAX = 0.25
+SEAL6_CENTER_RETURN_YREL_MAX = 0.40
 SEAL6_SIDE_RETURN_MIN_RANGE_ADVANTAGE = 1.5
+# When two Seal 6 returns overlap in range, hold out the more lateral,
+# fast-closing return briefly after the co-moving return disappears.
+SEAL6_CONFLICT_RANGE_M = 3.0
+SEAL6_CONFLICT_VREL_DELTA = 6.0
+SEAL6_CONFLICT_LATERAL_DELTA_M = 0.75
+SEAL6_CONFLICT_VREL_MIN = 5.0
+SEAL6_CONFLICT_CO_MOVING_VREL_MAX = 2.0
+SEAL6_CONFLICT_HOLD_NS = 2_000_000_000
 # On a stable curve, compare returns with the estimated ego path instead of
 # distance from the car's current heading. The margin covers target position
 # within the lane and radar lateral noise; raw yRel remains unchanged downstream.
@@ -135,6 +145,7 @@ class RadarInterface(RadarInterfaceBase):
     self.seal6_last_trigger_event_ns: int | None = None
     self.seal6_freshness_expired = False
     self.seal6_steering_samples: list[tuple[int, float]] = []
+    self.seal6_conflict_until_ns: dict[int, int] = {}
 
   def _ego_speed_accel(self) -> tuple[float, float]:
     if self.speed_cp is None:
@@ -273,6 +284,7 @@ class RadarInterface(RadarInterfaceBase):
     rr = self._update(self.updated_messages, v_ego, a_ego)
     if previous_tracks is not None:
       self._seal6_reassociate_track_ids(previous_tracks)
+      self._seal6_suppress_conflicting_returns(event_ns or now_ns)
       rr.points = list(self.pts.values())
     self.updated_messages.clear()
     return rr
@@ -310,6 +322,34 @@ class RadarInterface(RadarInterfaceBase):
     self.track_history.clear()
     self.slot_track_id.clear()
     self.seal6_prev_drel.clear()
+    self.seal6_conflict_until_ns.clear()
+
+  def _seal6_suppress_conflicting_returns(self, now_ns: int):
+    """Hold out a fast-closing return that overlaps an established co-moving return."""
+    confirmed = [(slot, pt) for slot, pt in self.pts.items()
+                 if pt.measured and self.valid_cnt[slot] >= VALID_CNT_ON]
+    for slot, pt in confirmed:
+      if pt.vRel > -SEAL6_CONFLICT_VREL_MIN:
+        continue
+      for other_slot, other in confirmed:
+        if slot == other_slot:
+          continue
+        same_range = abs(pt.dRel - other.dRel) <= SEAL6_CONFLICT_RANGE_M
+        conflicting_speed = abs(pt.vRel - other.vRel) >= SEAL6_CONFLICT_VREL_DELTA
+        more_lateral = abs(pt.yRel) >= abs(other.yRel) + SEAL6_CONFLICT_LATERAL_DELTA_M
+        other_co_moving = other.vRel >= -SEAL6_CONFLICT_CO_MOVING_VREL_MAX
+        if same_range and conflicting_speed and more_lateral and other_co_moving:
+          self.seal6_conflict_until_ns[pt.trackId] = now_ns + SEAL6_CONFLICT_HOLD_NS
+          break
+
+    for slot, pt in list(self.pts.items()):
+      expiry = self.seal6_conflict_until_ns.get(pt.trackId, 0)
+      if expiry > now_ns:
+        # Keep the slot's ID and validation count so it cannot immediately
+        # re-enter the published set when its competing return disappears.
+        self.pts.pop(slot, None)
+    self.seal6_conflict_until_ns = {track_id: expiry for track_id, expiry in self.seal6_conflict_until_ns.items()
+                                    if expiry > now_ns}
 
   def _seal6_reassociate_track_ids(self, previous_tracks: dict[int, tuple[int, float, float, float]]):
     """Keep software IDs when a radar object migrates between output slots."""
@@ -496,7 +536,9 @@ class RadarInterface(RadarInterfaceBase):
       yrel_base = SEAL6_YREL_ABS_MAX if self.seal6_radar else YREL_ABS_MAX
       if self.seal6_radar and dRel > SEAL6_FAR_DREL_M:
         yrel_base = min(yrel_base, SEAL6_FAR_YREL_ABS_MAX)
-      if self.seal6_radar and v_ego < SEAL6_LOW_SPEED_V_EGO_MAX:
+      if self.seal6_radar and abs(v_ego) < SEAL6_STOPPED_V_EGO_MAX:
+        yrel_base = min(yrel_base, SEAL6_STOPPED_YREL_ABS_MAX)
+      elif self.seal6_radar and v_ego < SEAL6_LOW_SPEED_V_EGO_MAX:
         yrel_base = min(yrel_base, SEAL6_LOW_SPEED_YREL_ABS_MAX)
       yrel_max = yrel_base if dRel <= 30.0 else yrel_base * 0.7
       lateral_error = yRel

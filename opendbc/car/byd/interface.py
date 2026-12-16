@@ -43,7 +43,7 @@ class CarInterface(CarInterfaceBase):
     ret.lateralTuning.pid.kf = 0.00015
     ret.wheelSpeedFactor = 0.66
     ret.startingState = True
-    ret.startAccel = 1.0
+    ret.startAccel = 0.8
     ret.minEnableSpeed = -1
     ret.enableBsm = True
     ret.stoppingDecelRate = 0.06

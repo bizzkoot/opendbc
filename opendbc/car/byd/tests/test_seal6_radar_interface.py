@@ -23,6 +23,7 @@ def make_interface():
   ri.seal6_last_trigger_monotonic_ns = None
   ri.seal6_last_trigger_event_ns = None
   ri.seal6_freshness_expired = False
+  ri.seal6_conflict_until_ns = {}
   ri.speed_cp = None
   ri.rcp = None
   ri.trigger_msg = 0x670
@@ -77,6 +78,20 @@ class TestSeal6RadarInterface(unittest.TestCase):
     ri.slot_track_id = {0: 10, 1: 11}
 
     ri._seal6_suppress_low_speed_side_returns(0.0)
+
+    self.assertNotIn(0, ri.pts)
+    self.assertIn(1, ri.pts)
+
+  def test_logged_low_speed_side_return_dropped_for_centered_competitor(self):
+    ri = make_interface()
+    ri.pts = {
+      0: SimpleNamespace(trackId=10, dRel=4.25, yRel=0.94, vRel=-0.88, measured=True),
+      1: SimpleNamespace(trackId=11, dRel=15.38, yRel=-0.29, vRel=0.0, measured=True),
+    }
+    ri.valid_cnt = {0: 10, 1: 10}
+    ri.slot_track_id = {0: 10, 1: 11}
+
+    ri._seal6_suppress_low_speed_side_returns(3.18)
 
     self.assertNotIn(0, ri.pts)
     self.assertIn(1, ri.pts)
