@@ -7,9 +7,18 @@ from opendbc.car.interfaces import CarStateBase
 from opendbc.car.proton.values import DBC, HUD_MULTIPLIER, CANBUS, CAR
 from time import monotonic
 from enum import Enum, auto
-from openpilot.selfdrive.controls.lib.desire_helper import LANE_CHANGE_SPEED_MIN
 
-from openpilot.common.params import Params
+try:
+  from openpilot.selfdrive.controls.lib.desire_helper import LANE_CHANGE_SPEED_MIN
+except (ImportError, ModuleNotFoundError):
+  LANE_CHANGE_SPEED_MIN = 20 * CV.MPH_TO_MS
+
+try:
+  from openpilot.common.params import Params
+except (ImportError, ModuleNotFoundError):
+  class Params:
+    def get_bool(self, _key):
+      return False
 
 ButtonType = structs.CarState.ButtonEvent.Type
 PROTON_DISTANCE_TO_PERSONALITY = {

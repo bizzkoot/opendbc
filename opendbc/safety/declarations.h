@@ -44,6 +44,11 @@
 #define SAFETY_MG 38U
 #endif
 
+#define SAFETY_PROTON 39U
+#define SAFETY_DNGA 40U
+#define SAFETY_CHERY 41U
+#define SAFETY_PERODUA_QVE 42U
+
 #define GET_FLAG(value, mask) (((value) & (mask)) == (mask))
 
 // length of an RX check array; fails to compile if it has more checks than rx_status can track:
@@ -420,5 +425,13 @@ extern const safety_hooks volkswagen_pq_hooks;
 extern const safety_hooks psa_hooks;
 extern const safety_hooks byd_hooks;
 extern const safety_hooks mg_hooks;
+extern const safety_hooks proton_hooks;
+extern const safety_hooks dnga_hooks;
+extern const safety_hooks chery_hooks;
+extern const safety_hooks perodua_qve_hooks;
+
+extern bool ignore_ignition_line;
+extern bool ignore_ignition_line_redundant;
+extern bool ignore_ignition_line_sticky;
 
 #endif  // SAFETY_DECLARATIONS_H

@@ -130,6 +130,7 @@ class CarState(CarStateBase):
     cp_cam = can_parsers[Bus.cam]
     self.camera_bus_valid = cp_cam.can_valid
     ret = structs.CarState.new_message()
+    ret.personality = -1
 
     self.lkaDisabled = not self.lkas_latch
 
@@ -165,6 +166,7 @@ class CarState(CarStateBase):
     if self.CP.carFingerprint in HYBRID_CAR:
       ret.gasPressed |= not bool(cp.vl["PCM_BUTTONS_HYBRID"]["GAS_PRESSED"])
 
+    ret.brake = cp.vl["BRAKE"]["BRAKE_PRESSURE"]
     ret.brakePressed = bool(cp.vl["BRAKE"]["BRAKE_ENGAGED"])
 
     ret.steeringAngleDeg = cp.vl["STEERING_MODULE"]["STEER_ANGLE"]
@@ -190,12 +192,15 @@ class CarState(CarStateBase):
       self.stock_acc_engaged = self.stock_acc_cmd > 0
       self.stock_acc_set_speed = cp_cam.vl["ACC_CMD_HUD"]["SET_SPEED"]
       self.stock_brake_mag = -cp_cam.vl["ACC_BRAKE"]["MAGNITUDE"]
+    ret.stockAccelCmd = float(self.stock_brake_mag)
 
     self._handle_lkas_button_latch(cp)
 
+    ret.lkaDisabled = not self.lkas_latch
     if cp_cam.can_valid:
       ret.cruiseState.available = bool(cp_cam.vl["ACC_CMD_HUD"]["SET_ME_1_2"])
       self.distance_val = int(cp_cam.vl["ACC_CMD_HUD"]["FOLLOW_DISTANCE"])
+      ret.personality = DNGA_DISTANCE_TO_PERSONALITY.get(self.distance_val, -1)
 
     prev_distance_button = self.distance_button
     self.distance_button = cp.vl["BUTTONS"]["DISTANCE_BTN"]

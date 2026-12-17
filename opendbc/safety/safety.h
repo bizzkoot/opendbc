@@ -34,6 +34,14 @@
 #include "opendbc/safety/modes/psa.h"
 #include "opendbc/safety/modes/byd.h"
 #include "opendbc/safety/modes/hyundai_canfd.h"
+#include "opendbc/safety/modes/dnga.h"
+#include "opendbc/safety/modes/proton.h"
+#include "opendbc/safety/modes/chery.h"
+#include "opendbc/safety/modes/perodua_qve.h"
+
+bool ignore_ignition_line = false;
+bool ignore_ignition_line_redundant = false;
+bool ignore_ignition_line_sticky = false;
 
 static bool GET_BIT(const CANPacket_t *msg, uint32_t b) {
   return ((msg->data[b / 8U] >> (b % 8U)) & 0x1U) != 0U;
@@ -365,9 +373,22 @@ static const safety_hook_config safety_hook_registry[] = {
   {SAFETY_VOLKSWAGEN_PQ, &volkswagen_pq_hooks},
   {SAFETY_ALLOUTPUT, &alloutput_hooks},
 #endif
+  {SAFETY_DNGA, &dnga_hooks},
+  {SAFETY_PROTON, &proton_hooks},
+  {SAFETY_CHERY, &chery_hooks},
+  {SAFETY_PERODUA_QVE, &perodua_qve_hooks},
 };
 
 static int set_hooks_copy(uint16_t mode, uint16_t param) {
+  const bool preserve_ignition_line_sticky =
+      (mode == SAFETY_SILENT) || (mode == SAFETY_ELM327) || (mode == SAFETY_NOOUTPUT) ||
+      (mode == SAFETY_ALLOUTPUT) || (mode == SAFETY_PROTON);
+  if (!preserve_ignition_line_sticky) {
+    ignore_ignition_line_sticky = false;
+  }
+  ignore_ignition_line = false;
+  ignore_ignition_line_redundant = false;
+
   // reset state set by safety mode
   safety = (SafetyState){
     .heartbeat_engaged = safety.heartbeat_engaged,

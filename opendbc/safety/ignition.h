@@ -7,6 +7,9 @@
 #include "opendbc/safety/can.h"
 #include "opendbc/safety/helpers.h"
 
+extern bool ignore_ignition_line;
+extern bool ignore_ignition_line_redundant;
+
 // read and reset by panda's firmware
 extern bool ignition_can;
 extern uint32_t ignition_can_cnt;
@@ -99,6 +102,20 @@ void ignition_can_hook(const CANPacket_t *msg) {
       ignition_can_cnt = 0U;
     }
     prev_counter_psa[msg->bus] = counter;
+  }
+
+  // Proton X50 pre-FL ignition spoof (bus 0 only)
+  if (msg->bus == 0U) {
+    if (msg_matches(msg, 0x380U, 0U, 8U)) {
+      ignition_can = true;
+      ignition_can_cnt = 0U;
+    }
+    if (msg_matches(msg, 0x1A7U, 0U, 8U) && ignore_ignition_line_redundant) {
+      ignore_ignition_line = true;
+    }
+    if (msg->addr == 295U) {
+      ignore_ignition_line_redundant = true;
+    }
   }
 }
 

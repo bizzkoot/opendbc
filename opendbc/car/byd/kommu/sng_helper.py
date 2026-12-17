@@ -1,5 +1,4 @@
 from time import monotonic
-import cereal.messaging as messaging
 from opendbc.car import DT_CTRL
 
 SNG_DREL_MIN_M = 2
@@ -20,6 +19,7 @@ class SngHelper:
     self.radar_sm = None
 
   def lead_ready(self):
+    import cereal.messaging as messaging
     self.radar_sm = self.radar_sm or messaging.SubMaster(["radarState"])
     self.radar_sm.update(0)
     if (lead := self.radar_sm["radarState"].leadOne).status:

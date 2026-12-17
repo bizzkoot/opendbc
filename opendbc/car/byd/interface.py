@@ -8,76 +8,97 @@ from opendbc.car.byd.kommu.cam_lka_controller import CarController as KommuCamLk
 from opendbc.car.byd.kommu.cam_lka import CarState as KommuCamLkaCarState
 from opendbc.car.byd.kommu.mpc_lka_controller import CarController as KommuMpcLkaCarController
 from opendbc.car.byd.kommu.mpc_lka import CarState as KommuMpcLkaCarState
-from opendbc.car.kommu_no_output import NoOutputCarController, set_no_output_params
-from opendbc.car.byd.values import CAR, KOMMU_ACC_MODES, KommuACCMode
+from opendbc.car.byd.values import (
+  CAR, BydFlags, CANBUS, KOMMU_ACC_MODES, KommuACCMode,
+)
+
+PLATFORM_MPC_LKA = (CAR.BYD_SONG_PLUS_DMI_21,)
+KOMMU_CAM_LKA = (
+  CAR.BYD_M6, CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SEAL6, CAR.BYD_SHARK,
+)
+
 
 @dataclass(frozen=True)
 class KommuBydControlProfile:
-  """Legacy behavior selected for offline review; runtime actuation stays disabled."""
-
   state_class: type
-  candidate_controller_class: type | None
-  candidate_controller_source: str
-  acc_mode: KommuACCMode
+  controller_class: type
 
 
-# These candidate mappings describe the legacy state/controller/ACC pair for
-# downstream offline review. The candidate controller is never installed as
-# CarInterface.CarController for a Kommu platform; NoOutputCarController stays
-# the only runtime binding until the separate Panda safety phase.
-KOMMU_CONTROL_PROFILES = {
-  CAR.BYD_M6: KommuBydControlProfile(KommuCamLkaCarState, KommuCamLkaCarController,
-                                     "legacy:origin/byd_sng_ka2:opendbc/car/byd/cam_lka/carcontroller.py",
-                                     KOMMU_ACC_MODES[CAR.BYD_M6]),
-  CAR.BYD_SONG_PLUS_DMI_21: KommuBydControlProfile(
-    KommuMpcLkaCarState, KommuMpcLkaCarController,
-    "legacy:origin/byd_sng_ka2:opendbc/car/byd/mpc_lka/carcontroller.py",
-    KOMMU_ACC_MODES[CAR.BYD_SONG_PLUS_DMI_21],
-  ),
-  CAR.BYD_SEAL: KommuBydControlProfile(KommuCamLkaCarState, KommuCamLkaCarController,
-                                      "legacy:origin/byd_sng_ka2:opendbc/car/byd/cam_lka/carcontroller.py",
-                                      KOMMU_ACC_MODES[CAR.BYD_SEAL]),
-  CAR.BYD_SEALION7: KommuBydControlProfile(KommuCamLkaCarState, KommuCamLkaCarController,
-                                           "legacy:origin/byd_sng_ka2:opendbc/car/byd/cam_lka/carcontroller.py",
-                                           KOMMU_ACC_MODES[CAR.BYD_SEALION7]),
-  CAR.BYD_SEAL6: KommuBydControlProfile(KommuCamLkaCarState, KommuCamLkaCarController,
-                                       "legacy:origin/byd_sng_ka2:opendbc/car/byd/cam_lka/carcontroller.py",
-                                       KOMMU_ACC_MODES[CAR.BYD_SEAL6]),
-  CAR.BYD_SHARK: KommuBydControlProfile(KommuCamLkaCarState, KommuCamLkaCarController,
-                                       "legacy:origin/byd_sng_ka2:opendbc/car/byd/cam_lka/carcontroller.py",
-                                       KOMMU_ACC_MODES[CAR.BYD_SHARK]),
+KOMMU_CONTROL_PROFILES: dict[str, KommuBydControlProfile] = {
+  CAR.BYD_M6: KommuBydControlProfile(KommuCamLkaCarState, KommuCamLkaCarController),
+  CAR.BYD_SONG_PLUS_DMI_21: KommuBydControlProfile(KommuMpcLkaCarState, KommuMpcLkaCarController),
+  CAR.BYD_SEAL: KommuBydControlProfile(KommuCamLkaCarState, KommuCamLkaCarController),
+  CAR.BYD_SEALION7: KommuBydControlProfile(KommuCamLkaCarState, KommuCamLkaCarController),
+  CAR.BYD_SEAL6: KommuBydControlProfile(KommuCamLkaCarState, KommuCamLkaCarController),
+  CAR.BYD_SHARK: KommuBydControlProfile(KommuCamLkaCarState, KommuCamLkaCarController),
 }
+
+
+def _configure_kommu_byd_params(ret: structs.CarParams, candidate: str) -> None:
+  ret.brand = "byd"
+  ret.safetyConfigs = [get_safety_config(structs.CarParams.SafetyModel.byd)]
+  ret.safetyConfigs[0].safetyParam = 0
+  ret.steerLimitTimer = 0.6
+  ret.steerActuatorDelay = 0.01
+  ret.lateralTuning.init("pid")
+  ret.centerToFront = ret.wheelbase * 0.44
+  ret.tireStiffnessFactor = 0.9871
+  ret.openpilotLongitudinalControl = KOMMU_ACC_MODES[candidate] is KommuACCMode.OPENPILOT_LONGITUDINAL
+  ret.lateralTuning.pid.kpBP = [0.0, 5.0, 20.0]
+  ret.lateralTuning.pid.kiBP = [0.0, 5.0, 20.0]
+  ret.lateralTuning.pid.kf = 0.00015
+  ret.wheelSpeedFactor = 0.66
+  ret.minEnableSpeed = -1
+  ret.longitudinalActuatorDelay = 0.3
+  ret.radarUnavailable = True
+
+  if candidate in PLATFORM_MPC_LKA:
+    ret.steerControlType = structs.CarParams.SteerControlType.torque
+    ret.lateralTuning.pid.kiV, ret.lateralTuning.pid.kpV = [[0.52, 0.43, 0.32], [1.5, 1.4, 1.1]]
+    ret.flags |= int(BydFlags.MPC_LKA | BydFlags.ACC_ON_ESC)
+    ret.safetyConfigs[0].safetyParam = 4
+    ret.openpilotLongitudinalControl = False
+    ret.pcmCruise = True
+    ret.minSteerSpeed = 0.0
+  elif candidate in (CAR.BYD_M6, CAR.BYD_SEAL6):
+    ret.steerControlType = structs.CarParams.SteerControlType.angle
+    ret.lateralTuning.pid.kiV, ret.lateralTuning.pid.kpV = [[0.52, 0.43, 0.32], [1.5, 1.4, 1.1]]
+    ret.safetyConfigs[0].safetyParam = 3
+    if candidate == CAR.BYD_SEAL6:
+      ret.pcmCruise = True
+      ret.wheelSpeedFactor = 0.6336
+  elif candidate in (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SHARK):
+    ret.steerControlType = structs.CarParams.SteerControlType.angle
+    ret.lateralTuning.pid.kiV, ret.lateralTuning.pid.kpV = [[0.52, 0.43, 0.32], [1.5, 1.4, 1.1]]
+    ret.safetyConfigs[0].safetyParam = 2
+    ret.openpilotLongitudinalControl = False
+    ret.wheelSpeedFactor = 0.6336
 
 
 class CarInterface(CarInterfaceBase):
   CarState = CarState
   CarController = UpstreamBydCarController
+  RadarInterface = None
 
   @staticmethod
   def _get_params(ret: structs.CarParams, candidate, fingerprint, car_fw, alpha_long, is_release, docs) -> structs.CarParams:
     if candidate in KOMMU_CONTROL_PROFILES:
-      return set_no_output_params(ret, "byd")
+      _configure_kommu_byd_params(ret, candidate)
+      return ret
 
     ret.brand = "byd"
-
     ret.safetyConfigs = [get_safety_config(structs.CarParams.SafetyModel.byd)]
-
     ret.dashcamOnly = True
-
     ret.steerControlType = structs.CarParams.SteerControlType.angle
     ret.steerActuatorDelay = 0.2
     ret.steerLimitTimer = 0.4
-
     ret.radarUnavailable = True
     ret.alphaLongitudinalAvailable = False
-
     return ret
 
   def __init__(self, CP: structs.CarParams):
     profile = KOMMU_CONTROL_PROFILES.get(CP.carFingerprint)
     if profile is not None:
-      self._kommu_control_profile = profile
-      self._kommu_candidate_controller = profile.candidate_controller_class
       self.CarState = profile.state_class
-      self.CarController = NoOutputCarController
+      self.CarController = profile.controller_class
     super().__init__(CP)

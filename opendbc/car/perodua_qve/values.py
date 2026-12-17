@@ -1,20 +1,59 @@
+# ruff: noqa: E501
 import math
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import Enum, IntFlag
 
-from opendbc.car import Bus, CarSpecs, DbcDict, PlatformConfig, Platforms
-from opendbc.car.docs_definitions import CarDocs, CarFootnote, Column, SupportType
+from opendbc.car import CarSpecs, DbcDict, PlatformConfig, Platforms, dbc_dict
+from opendbc.car.docs_definitions import CarDocs, CarParts, CUSTOM_CAR_PARTS, CarFootnote, Column
 
 
 @dataclass
 class PeroduaQvePlatformConfig(PlatformConfig):
-  dbc_dict: DbcDict = field(default_factory=lambda: {Bus.pt: "perodua_qve_pt"})
+  dbc_dict: DbcDict = field(default_factory=lambda: dbc_dict("perodua_qve_pt", None))
+
+
+@dataclass
+class PeroduaQveCarDocs(CarDocs):
+  car_parts: CarParts = field(default_factory=CUSTOM_CAR_PARTS)
 
 
 class CANBUS:
+  # Radar bus 0 <-> cam bus 2 split at panda; main PT bus 1 is not forwarded.
   radar = 0
   pt = 1
   cam = 2
+
+
+class PeroduaQveSafetyFlags(IntFlag):
+  IGNORE_IGNITION_LINE = 1
+
+
+BUS2_ALWAYS_FORWARD = 0x50
+BUS2_FORWARD_RANGE: tuple[int, ...] = tuple(range(0x80, 0x89))  # 0x80-0x88
+
+# Cam-bus lane spoof TX (0xB0/0xB1). Stock camera still emits these; dual-TX on cam bus.
+ENABLE_CAM_LANE_SPOOF = True
+# ~15 Hz stock; control loop 100 Hz → send every N frames when enabled.
+CAM_LANE_SPOOF_PERIOD = 7
+
+# Known cam-bus IDs on bus 2 (ascending), for tests/reference. Excludes BUS2_ALWAYS_FORWARD.
+BUS2_POOL: tuple[int, ...] = (
+  0x51, 0x70, 0x71,
+  0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88,
+  0xA0,
+  0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xB9, 0xBA, 0xBB,
+  0xBC, 0xBD, 0xBE, 0xBF,
+  0xC0, 0xC1, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0xC7, 0xC8, 0xC9, 0xCA, 0xCB, 0xCC,
+  0xCD, 0xCE, 0xCF, 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7,
+  0x3A2, 0x3A3,
+)
+
+
+def qve_bus2_split_addrs() -> tuple[list[int], list[int]]:
+  """Cam bus 2 -> radar bus 0: 0x50 + 0x80-0x88 forwarded; all else blocked."""
+  forward_set = set(BUS2_FORWARD_RANGE)
+  blocked = [a for a in BUS2_POOL if a not in forward_set]
+  return blocked, list(BUS2_FORWARD_RANGE)
 
 
 # Reverse-engineered from can_print_changes captures.
@@ -134,7 +173,7 @@ ACC_CMD_SET_BYTE4 = 0xD5
 ACC_CMD_RES_BYTE3 = 0xDF
 
 CAM_PARSER_MSGS = [
-  # Receive-side camera counters only; no transmit sender is included in this port.
+  # ignore_alive: counter sync only; must not invalidate car while spoof is gated off
   ("CAM_SESSION_HDR", math.nan),  # 0x80 — preferred session counter (byte2)
   ("CAM_LANE_FD", math.nan),      # 0xB0 — fallback counter
 ]
@@ -163,6 +202,15 @@ PARSER_MSGS = [
   ("PCM_BUTTONS", 20),
 ]
 
+QVE_SUPPORT_COMMON_FIELDS = {
+  "acc_low_speed": True,
+  "acc_speed_range": "0 - 165",
+  "acc_stop_and_go": True,
+  "lkc_torque": "TBD",
+  "lkc_speed_range": "0 - 165",
+  "max_steering_angle": "TBD",
+}
+
 QVE_LKC_ACC_NOTE = CarFootnote(
   "Support: Perodua Smart Drive Assist (ACC + Lane Keep Control). Platform P01A Magna Steyr modular BEV.",
   Column.LONGITUDINAL,
@@ -175,14 +223,16 @@ class Footnote(Enum):
 
 class CAR(Platforms):
   PERODUA_QVE = PeroduaQvePlatformConfig(
-    [CarDocs(
+    [PeroduaQveCarDocs(
       "Perodua QV-E 2025-26",
       "ALL",
       footnotes=[Footnote.LKC_ACC],
-      support_type=SupportType.REVIEW,
+      variant="All",
+      kommu_supported=True,
+      **QVE_SUPPORT_COMMON_FIELDS,
     )],
     # P01A: 1600 kg kerb, 2680 mm wheelbase, FWD 150 kW BEV (Perodua / Magna Steyr)
-    CarSpecs(wheelbase=2.680, steerRatio=15.5),
+    CarSpecs(mass=1600.0, wheelbase=2.680, steerRatio=15.5),
   )
 
 
