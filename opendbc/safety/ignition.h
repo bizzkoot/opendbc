@@ -6,9 +6,7 @@
 
 #include "opendbc/safety/can.h"
 #include "opendbc/safety/helpers.h"
-
-extern bool ignore_ignition_line;
-extern bool ignore_ignition_line_redundant;
+#include "opendbc/safety/declarations.h"
 
 // read and reset by panda's firmware
 extern bool ignition_can;
@@ -110,11 +108,13 @@ void ignition_can_hook(const CANPacket_t *msg) {
       ignition_can = true;
       ignition_can_cnt = 0U;
     }
-    if (msg_matches(msg, 0x1A7U, 0U, 8U) && ignore_ignition_line_redundant) {
-      ignore_ignition_line = true;
+    if (msg_matches(msg, 0x1A7U, 0U, 8U) && safety_a.setup.ignore_ignition_line_redundant) {
+      safety_a.setup.ignore_ignition_line = true;
+      safety_b.setup.ignore_ignition_line = true;
     }
     if (msg->addr == 295U) {
-      ignore_ignition_line_redundant = true;
+      safety_a.setup.ignore_ignition_line_redundant = true;
+      safety_b.setup.ignore_ignition_line_redundant = true;
     }
   }
 }

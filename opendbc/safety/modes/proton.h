@@ -2,12 +2,24 @@
 
 #include "opendbc/safety/declarations.h"
 
-static uint8_t proton_crc8_lut_8h2f[256];
-static uint8_t proton_acc_tx_block_frames = 0U;
-static uint8_t proton_lka_tx_block_frames = 0U;
-static uint8_t proton_tq_tx_block_frames = 0U;
-static uint8_t proton_pcm_stock_off_count = 0U;
-static bool proton_pcm_saw_stock_engaged = false;
+static const uint8_t PROTON_CRC8_LUT_8H2F[256] = {
+    0U, 47U, 94U,113U,188U,147U,226U,205U, 87U,120U,  9U, 38U,235U,196U,181U,154U,
+  174U,129U,240U,223U, 18U, 61U, 76U, 99U,249U,214U,167U,136U, 69U,106U, 27U, 52U,
+  115U, 92U, 45U,  2U,207U,224U,145U,190U, 36U, 11U,122U, 85U,152U,183U,198U,233U,
+  221U,242U,131U,172U, 97U, 78U, 63U, 16U,138U,165U,212U,251U, 54U, 25U,104U, 71U,
+  230U,201U,184U,151U, 90U,117U,  4U, 43U,177U,158U,239U,192U, 13U, 34U, 83U,124U,
+   72U,103U, 22U, 57U,244U,219U,170U,133U, 31U, 48U, 65U,110U,163U,140U,253U,210U,
+  149U,186U,203U,228U, 41U,  6U,119U, 88U,194U,237U,156U,179U,126U, 81U, 32U, 15U,
+   59U, 20U,101U, 74U,135U,168U,217U,246U,108U, 67U, 50U, 29U,208U,255U,142U,161U,
+  227U,204U,189U,146U, 95U,112U,  1U, 46U,180U,155U,234U,197U,  8U, 39U, 86U,121U,
+   77U, 98U, 19U, 60U,241U,222U,175U,128U, 26U, 53U, 68U,107U,166U,137U,248U,215U,
+  144U,191U,206U,225U, 44U,  3U,114U, 93U,199U,232U,153U,182U,123U, 84U, 37U, 10U,
+   62U, 17U, 96U, 79U,130U,173U,220U,243U,105U, 70U, 55U, 24U,213U,250U,139U,164U,
+    5U, 42U, 91U,116U,185U,150U,231U,200U, 82U,125U, 12U, 35U,238U,193U,176U,159U,
+  171U,132U,245U,218U, 23U, 56U, 73U,102U,252U,211U,162U,141U, 64U,111U, 30U, 49U,
+  118U, 89U, 40U,  7U,202U,229U,148U,187U, 33U, 14U,127U, 80U,157U,178U,195U,236U,
+  216U,247U,134U,169U,100U, 75U, 58U, 21U,143U,160U,209U,254U, 51U, 28U,109U, 66U,
+};
 
 #define PROTON_ACC_CMD         0x1A1U  // 417
 #define PROTON_ADAS_LKAS       0x1B0U  // 432
@@ -41,16 +53,6 @@ static uint8_t proton_get_counter(const CANPacket_t *msg) {
   return counter;
 }
 
-static void proton_gen_crc_lookup_table_8(uint8_t poly, uint8_t *lut) {
-  for (int i = 0; i < 256; i++) {
-    uint8_t crc = (uint8_t)i;
-    for (int j = 0; j < 8; j++) {
-      crc = (crc & 0x80U) ? ((uint8_t)(crc << 1) ^ poly) : (uint8_t)(crc << 1);
-    }
-    lut[i] = crc;
-  }
-}
-
 static uint32_t proton_get_checksum(const CANPacket_t *msg) {
   return msg->data[7];
 }
@@ -60,7 +62,7 @@ static uint32_t proton_compute_checksum(const CANPacket_t *msg) {
   uint8_t crc = 0xFFU;
   for (int i = 0; i < (len - 1); i++) {
     crc ^= msg->data[i];
-    crc = proton_crc8_lut_8h2f[crc];
+    crc = PROTON_CRC8_LUT_8H2F[crc];
   }
   return (uint8_t)(crc ^ 0xFFU);
 }
@@ -94,17 +96,17 @@ static void proton_rx_hook(const CANPacket_t *msg) {
   if ((bus == 2) && (addr == (int)PROTON_ACC_CMD)) {
     bool stock_engaged = GET_BIT(msg, 36U) || GET_BIT(msg, 38U);  // ACC_REQ || STANDSTILL_REQ
     if (stock_engaged) {
-      proton_pcm_saw_stock_engaged = true;
-      proton_pcm_stock_off_count = 0U;
-    } else if (proton_pcm_saw_stock_engaged && (proton_pcm_stock_off_count < 255U)) {
-      proton_pcm_stock_off_count++;
+      safety.proton_pcm_saw_stock_engaged = true;
+      safety.proton_pcm_stock_off_count = 0U;
+    } else if (safety.proton_pcm_saw_stock_engaged && (safety.proton_pcm_stock_off_count < 255U)) {
+      safety.proton_pcm_stock_off_count++;
     } else {
       /* no action */
     }
 
     bool pcm_engaged =
       stock_engaged ||
-      (proton_pcm_saw_stock_engaged && (proton_pcm_stock_off_count < PROTON_PCM_DISENGAGE_FRAMES));
+      (safety.proton_pcm_saw_stock_engaged && (safety.proton_pcm_stock_off_count < PROTON_PCM_DISENGAGE_FRAMES));
     pcm_cruise_check(pcm_engaged);
   }
 }
@@ -131,7 +133,7 @@ static bool proton_tx_hook(const CANPacket_t *msg) {
     }
 
     // After device sends LKAS, block camera LKA for one short step (stops both sources clashing).
-    proton_lka_tx_block_frames = PROTON_ACC_TX_BLOCK_MAX;
+    safety.proton_lka_tx_block_frames = PROTON_ACC_TX_BLOCK_MAX;
   }
 
   if (addr == (int)PROTON_ACC_CMD) {
@@ -143,11 +145,11 @@ static bool proton_tx_hook(const CANPacket_t *msg) {
     }
 
     // After device sends ACC_CMD, block camera ACC for one short step (stops both sources clashing).
-    proton_acc_tx_block_frames = PROTON_ACC_TX_BLOCK_MAX;
+    safety.proton_acc_tx_block_frames = PROTON_ACC_TX_BLOCK_MAX;
   }
 
   if (addr == (int)PROTON_STEERING_TORQUE) {
-    proton_tq_tx_block_frames = PROTON_ACC_TX_BLOCK_MAX;
+    safety.proton_tq_tx_block_frames = PROTON_ACC_TX_BLOCK_MAX;
   }
 
   return !violation;
@@ -157,21 +159,21 @@ static bool proton_fwd_hook(int bus_num, int addr) {
   bool block = false;
 
   if (bus_num == 0) {
-    bool is_tq_msg = (addr == (int)PROTON_STEERING_TORQUE) && (proton_tq_tx_block_frames > 0U);
+    bool is_tq_msg = (addr == (int)PROTON_STEERING_TORQUE) && (safety.proton_tq_tx_block_frames > 0U);
     if (is_tq_msg) {
-      proton_tq_tx_block_frames--;
+      safety.proton_tq_tx_block_frames--;
     }
     block = is_tq_msg;
   } else if (bus_num == 2) {
     // Block camera LKA only for the brief window after device LKAS transmit; then allow stock again.
-    bool is_lka_msg = (addr == (int)PROTON_ADAS_LKAS) && (proton_lka_tx_block_frames > 0U);
-    if ((addr == (int)PROTON_ADAS_LKAS) && (proton_lka_tx_block_frames > 0U)) {
-      proton_lka_tx_block_frames--;
+    bool is_lka_msg = (addr == (int)PROTON_ADAS_LKAS) && (safety.proton_lka_tx_block_frames > 0U);
+    if ((addr == (int)PROTON_ADAS_LKAS) && (safety.proton_lka_tx_block_frames > 0U)) {
+      safety.proton_lka_tx_block_frames--;
     }
     // Block camera ACC only for the brief window after device ACC_CMD transmit; then allow stock again.
-    bool is_acc_msg = (addr == (int)PROTON_ACC_CMD) && (proton_acc_tx_block_frames > 0U);
-    if ((addr == (int)PROTON_ACC_CMD) && (proton_acc_tx_block_frames > 0U)) {
-      proton_acc_tx_block_frames--;
+    bool is_acc_msg = (addr == (int)PROTON_ACC_CMD) && (safety.proton_acc_tx_block_frames > 0U);
+    if ((addr == (int)PROTON_ACC_CMD) && (safety.proton_acc_tx_block_frames > 0U)) {
+      safety.proton_acc_tx_block_frames--;
     }
     block = is_lka_msg || is_acc_msg;
   } else {
@@ -181,15 +183,14 @@ static bool proton_fwd_hook(int bus_num, int addr) {
 }
 
 static safety_config proton_init(uint16_t param) {
-  ignore_ignition_line = ((param & PROTON_SAFETY_PARAM_IGNORE_IGNITION_LINE) != 0U);
+  safety_setup.ignore_ignition_line = ((param & PROTON_SAFETY_PARAM_IGNORE_IGNITION_LINE) != 0U);
   // Sticky copies PROTON_SAFETY_PARAM_IGNORE_IGNITION_LINE for SOM bootkick after SILENT clears ignore_ignition_line on powered panda.
-  ignore_ignition_line_sticky = ignore_ignition_line;
-  proton_gen_crc_lookup_table_8(0x2FU, proton_crc8_lut_8h2f);
-  proton_acc_tx_block_frames = 0U;
-  proton_lka_tx_block_frames = 0U;
-  proton_tq_tx_block_frames = 0U;
-  proton_pcm_stock_off_count = 0U;
-  proton_pcm_saw_stock_engaged = false;
+  safety_setup.ignore_ignition_line_sticky = safety_setup.ignore_ignition_line;
+  safety.proton_acc_tx_block_frames = 0U;
+  safety.proton_lka_tx_block_frames = 0U;
+  safety.proton_tq_tx_block_frames = 0U;
+  safety.proton_pcm_stock_off_count = 0U;
+  safety.proton_pcm_saw_stock_engaged = false;
   exit_controls();
 
   static const CanMsg PROTON_TX_MSGS[] = {
@@ -199,7 +200,7 @@ static safety_config proton_init(uint16_t param) {
     {PROTON_STEERING_TORQUE, 2, 8, .check_relay = false},
   };
 
-  static RxCheck proton_rx_checks[] = {
+  static const RxCheck proton_rx_checks[] = {
     // Core control path.
     {.msg = {{PROTON_ACC_CMD, 2, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, {0}, {0}}},
     {.msg = {{PROTON_ADAS_LKAS, 2, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, {0}, {0}}},

@@ -111,7 +111,7 @@ static bool perodua_qve_fwd_hook(int bus_num, int addr) {
 }
 
 static safety_config perodua_qve_init(uint16_t param) {
-  static RxCheck perodua_qve_rx_checks[] = {
+  static const RxCheck perodua_qve_rx_checks[] = {
     {.msg = {{PERODUA_QVE_IMU, PERODUA_QVE_MAIN_BUS, 8U, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
     {.msg = {{PERODUA_QVE_GAS_PEDAL, PERODUA_QVE_MAIN_BUS, 8U, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
     {.msg = {{PERODUA_QVE_BRAKE, PERODUA_QVE_MAIN_BUS, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
@@ -127,8 +127,8 @@ static safety_config perodua_qve_init(uint16_t param) {
   };
 
   exit_controls();
-  ignore_ignition_line = ((param & PERODUA_QVE_SAFETY_PARAM_IGNORE_IGNITION_LINE) != 0U);
-  ignore_ignition_line_sticky = ignore_ignition_line;
+  safety_setup.ignore_ignition_line = ((param & PERODUA_QVE_SAFETY_PARAM_IGNORE_IGNITION_LINE) != 0U);
+  safety_setup.ignore_ignition_line_sticky = safety_setup.ignore_ignition_line;
   SAFETY_UNUSED(param);
 
   safety_config ret = BUILD_SAFETY_CFG(perodua_qve_rx_checks, PERODUA_QVE_TX_MSGS);

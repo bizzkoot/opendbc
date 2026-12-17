@@ -346,6 +346,17 @@ typedef struct {
   bool volkswagen_resume_button_prev;
   bool volkswagen_brake_pedal_switch;
   bool volkswagen_brake_pressure_detected;
+
+  uint8_t proton_acc_tx_block_frames;
+  uint8_t proton_lka_tx_block_frames;
+  uint8_t proton_tq_tx_block_frames;
+  uint8_t proton_pcm_stock_off_count;
+  bool proton_pcm_saw_stock_engaged;
+
+  bool chery_vehicle_stopped;
+  bool chery_tiggo22_acc_latched;
+  uint8_t chery_tiggo22_set_speed;
+  uint8_t chery_tiggo22_distance_bar;
 } SafetyState;
 
 typedef struct {
@@ -394,6 +405,16 @@ typedef struct {
 
   bool volkswagen_longitudinal;
   bool volkswagen_meb_alt_crc;
+
+  bool ignore_ignition_line;
+  bool ignore_ignition_line_redundant;
+  bool ignore_ignition_line_sticky;
+
+  bool chery_omoda_safety;
+  bool chery_omoda_no_torque_spoof;
+  bool chery_icaur_safety;
+  bool chery_native_hud_fwd;
+  bool chery_tiggo22_safety;
 } SafetySetup;
 
 typedef struct {
@@ -430,8 +451,5 @@ extern const safety_hooks dnga_hooks;
 extern const safety_hooks chery_hooks;
 extern const safety_hooks perodua_qve_hooks;
 
-extern bool ignore_ignition_line;
-extern bool ignore_ignition_line_redundant;
-extern bool ignore_ignition_line_sticky;
 
 #endif  // SAFETY_DECLARATIONS_H

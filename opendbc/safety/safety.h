@@ -39,10 +39,6 @@
 #include "opendbc/safety/modes/chery.h"
 #include "opendbc/safety/modes/perodua_qve.h"
 
-bool ignore_ignition_line = false;
-bool ignore_ignition_line_redundant = false;
-bool ignore_ignition_line_sticky = false;
-
 static bool GET_BIT(const CANPacket_t *msg, uint32_t b) {
   return ((msg->data[b / 8U] >> (b % 8U)) & 0x1U) != 0U;
 }
@@ -384,10 +380,10 @@ static int set_hooks_copy(uint16_t mode, uint16_t param) {
       (mode == SAFETY_SILENT) || (mode == SAFETY_ELM327) || (mode == SAFETY_NOOUTPUT) ||
       (mode == SAFETY_ALLOUTPUT) || (mode == SAFETY_PROTON);
   if (!preserve_ignition_line_sticky) {
-    ignore_ignition_line_sticky = false;
+    safety_setup.ignore_ignition_line_sticky = false;
   }
-  ignore_ignition_line = false;
-  ignore_ignition_line_redundant = false;
+  safety_setup.ignore_ignition_line = false;
+  safety_setup.ignore_ignition_line_redundant = false;
 
   // reset state set by safety mode
   safety = (SafetyState){
