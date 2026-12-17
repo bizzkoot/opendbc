@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from enum import IntEnum, IntFlag
+from enum import Enum, IntEnum, IntFlag
 
 from opendbc.car import ACCELERATION_DUE_TO_GRAVITY, Bus, CarSpecs, DbcDict, PlatformConfig, Platforms
 from opendbc.car.lateral import AngleSteeringLimitsVM, ISO_LATERAL_ACCEL
@@ -61,6 +61,29 @@ class BydFlags(IntFlag):
   ACC_ON_ESC = 2
 
 
+class KommuACCMode(Enum):
+  STOCK_ACC = "stock_acc"
+  OPENPILOT_LONGITUDINAL = "openpilot_longitudinal"
+
+
+class MpcLkaCarControllerParams:
+  """Legacy Song Plus MPC controller limits; available only as a dormant candidate."""
+
+  STEER_MAX = 300
+  STEER_DELTA_UP = 7
+  STEER_DELTA_DOWN = 10
+  STEER_DRIVER_ALLOWANCE = 68
+  STEER_DRIVER_MULTIPLIER = 3
+  STEER_DRIVER_FACTOR = 1
+  STEER_ERROR_MAX = 50
+  STEER_STEP = 2
+  STEER_SOFTSTART_STEP = 6
+  USE_STEERING_SPEED_LIMITER = False
+
+  def __init__(self, CP):
+    del CP
+
+
 class LKASConfig(IntEnum):
   DISABLE = 0
   ALARM = 1
@@ -116,4 +139,12 @@ FW_QUERY_CONFIG = FwQueryConfig(
 
 DBC = CAR.create_dbc_map()
 HUD_MULTIPLIER = 1.12
-BYD_OP_LONG_PLATFORMS = (CAR.BYD_M6, CAR.BYD_SEAL6)
+KOMMU_ACC_MODES = {
+  CAR.BYD_M6: KommuACCMode.OPENPILOT_LONGITUDINAL,
+  CAR.BYD_SONG_PLUS_DMI_21: KommuACCMode.STOCK_ACC,
+  CAR.BYD_SEAL: KommuACCMode.STOCK_ACC,
+  CAR.BYD_SEALION7: KommuACCMode.STOCK_ACC,
+  CAR.BYD_SEAL6: KommuACCMode.OPENPILOT_LONGITUDINAL,
+  CAR.BYD_SHARK: KommuACCMode.STOCK_ACC,
+}
+BYD_OP_LONG_PLATFORMS = tuple(car for car, mode in KOMMU_ACC_MODES.items() if mode is KommuACCMode.OPENPILOT_LONGITUDINAL)

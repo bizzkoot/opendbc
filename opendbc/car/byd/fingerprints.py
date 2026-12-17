@@ -1,5 +1,8 @@
 # ruff: noqa: E501
 # CAN fingerprints copied from Kommu source f4e75cec14545293b495cbe21f41fb54ebd1df49.
+# The Seal 6 signature was checked against the first 10 seconds of local route
+# 2026-11-20--05-42-15--0: all 103 configured bus-0 ID/DLC pairs were observed.
+# Six additional IDs in that window are omitted because their role is unknown.
 # BYD_SHARK has no source fingerprint and is intentionally omitted.
 from opendbc.car.byd.values import CAR
 
