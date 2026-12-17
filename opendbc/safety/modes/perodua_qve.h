@@ -63,20 +63,20 @@ static uint16_t perodua_qve_imu_speed_raw(const CANPacket_t *msg) {
 
 static void perodua_qve_rx_hook(const CANPacket_t *msg) {
   if ((msg->bus == PERODUA_QVE_MAIN_BUS) && (msg->addr == PERODUA_QVE_GAS_PEDAL)) {
-    gas_pressed = (perodua_qve_gas_raw(msg) > PERODUA_QVE_GAS_THRESHOLD);
+    safety.gas_pressed = (perodua_qve_gas_raw(msg) > PERODUA_QVE_GAS_THRESHOLD);
   }
 
   if ((msg->bus == PERODUA_QVE_MAIN_BUS) && (msg->addr == PERODUA_QVE_BRAKE)) {
     const bool b3_pressed = (msg->data[3] > (PERODUA_QVE_BRAKE_B3_IDLE + PERODUA_QVE_BRAKE_B3_THRESHOLD));
     const bool b5_pressed = (msg->data[5] > (PERODUA_QVE_BRAKE_B5_IDLE + PERODUA_QVE_BRAKE_B5_THRESHOLD));
-    brake_pressed = b3_pressed || b5_pressed;
+    safety.brake_pressed = b3_pressed || b5_pressed;
   }
 
   if ((msg->bus == PERODUA_QVE_MAIN_BUS) && (msg->addr == PERODUA_QVE_IMU)) {
     ignition_can = true;
     ignition_can_cnt = 0U;
     if (perodua_qve_imu_speed_raw(msg) > PERODUA_QVE_SPEED_RAW_MOVING) {
-      vehicle_moving = true;
+      safety.vehicle_moving = true;
     }
   }
 
@@ -126,7 +126,7 @@ static safety_config perodua_qve_init(uint16_t param) {
     {0xB1, PERODUA_QVE_CAM_BUS, 16, .check_relay = false},
   };
 
-  controls_allowed = false;
+  exit_controls();
   ignore_ignition_line = ((param & PERODUA_QVE_SAFETY_PARAM_IGNORE_IGNITION_LINE) != 0U);
   ignore_ignition_line_sticky = ignore_ignition_line;
   SAFETY_UNUSED(param);

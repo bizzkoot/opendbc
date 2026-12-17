@@ -3,7 +3,7 @@
 #include "opendbc/safety/declarations.h"
 #include "opendbc/safety/modes/defaults.h"
 
-// Chery (Jaecoo J7 PHEV, etc.) — TX whitelist for LANE_KEEP; cruise engagement gates controls_allowed
+// Chery (Jaecoo J7 PHEV, etc.) — TX whitelist for LANE_KEEP; cruise engagement gates safety.controls_allowed
 // via HUD on camera bus (matches chery_general_pt.dbc + CarState cruise parsing).
 #define CHERY_LANE_KEEP    0x345U
 #define CHERY_TIGGO22_LK   0x220U
@@ -19,7 +19,7 @@
 #define CHERY_NATIVE_HUD_FWD_PARAM        8U
 #define CHERY_TIGGO22_SAFETY_PARAM       16U  // HUD on bus 1 (2022-24), 0x220 LKAS on bus 2
 // PT-side messages that carry driver-torque / steering-input info. We block them
-// from forwarding to the camera bus *while controls_allowed* (cruise engaged) and
+// from forwarding to the camera bus *while safety.controls_allowed* (cruise engaged) and
 // feed the camera our own spoofed copies instead, so the hands-on-wheel detector
 // sees pinned "driver-on-wheel" torque values.
 #define CHERY_EPS            0x1D3U  // DRIVER_TORQUE, STEERING_ANGLE — spoofed on bus 2
@@ -41,7 +41,7 @@ static uint8_t chery_tiggo22_distance_bar = 3U;  // raw 3 = ACC off on cluster
 static void chery_rx_hook(const CANPacket_t *msg) {
   // Tiggo 8 Pro 2022-24: match CarState — ACC enable is LKA_STATUS (0x3A5) on PT.
   // TIGGO_8_ACC_ENABLE flickers low at standstill while ACC still holds; latch for
-  // pcm_cruise_check so controls_allowed stays aligned with CarState cruise latch.
+  // pcm_cruise_check so safety.controls_allowed stays aligned with CarState cruise latch.
   if (chery_tiggo22_safety && (msg->addr == CHERY_TIGGO22_METER) &&
       (msg->bus == 0U) && (GET_LEN(msg) >= 4U)) {
     chery_tiggo22_set_speed = msg->data[0];           // SET_SPEED 7|8@0+
@@ -96,7 +96,7 @@ static void chery_rx_hook(const CANPacket_t *msg) {
 }
 
 static bool chery_cam_torque_spoof_active(void) {
-  return controls_allowed || chery_vehicle_stopped;
+  return safety.controls_allowed || chery_vehicle_stopped;
 }
 
 static safety_config chery_init(uint16_t param) {
@@ -113,7 +113,7 @@ static safety_config chery_init(uint16_t param) {
     {.msg = {{CHERY_ICAUR_WHEELSPEED_A, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
   };
   static RxCheck chery_rx_checks_tiggo22[] = {
-    // LKA_STATUS on PT gates controls_allowed (must be in rx_checks or rx_hook never runs).
+    // LKA_STATUS on PT gates safety.controls_allowed (must be in rx_checks or rx_hook never runs).
     {.msg = {{CHERY_LKA_STATUS, 0U, 8U, 20U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
     {.msg = {{CHERY_TIGGO22_METER, 0U, 8U, 20U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
     {.msg = {{CHERY_WHEELSPEED_2, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
@@ -129,7 +129,7 @@ static safety_config chery_init(uint16_t param) {
     {CHERY_PCM_BUTTONS, 0, 6, .check_relay = false},
     {CHERY_PCM_BUTTONS, 2, 6, .check_relay = false},  // camera leg (panda doesn't forward our TX 0->2)
   };
-  controls_allowed = false;
+  exit_controls();
   chery_omoda_safety = (param & CHERY_OMODA_SAFETY_PARAM) != 0U;
   chery_omoda_no_torque_spoof = (param & CHERY_OMODA_NO_TORQUE_SPOOF_PARAM) != 0U;
   chery_icaur_safety = (param & CHERY_ICAUR_SAFETY_PARAM) != 0U;
@@ -164,7 +164,7 @@ static bool chery_fwd_hook(int bus_num, int addr) {
     // While engaged, block so CarController can TX our LKAS / STEER_STATUS.
     if (chery_tiggo22_safety && ((addr == (int)CHERY_TIGGO22_LK) ||
                                  (addr == (int)CHERY_STEER_STATUS))) {
-      return controls_allowed;
+      return safety.controls_allowed;
     }
     if (addr == (int)CHERY_LANE_KEEP) {
       return true;
@@ -193,7 +193,7 @@ static bool chery_fwd_hook(int bus_num, int addr) {
     if ((addr == (int)CHERY_EPS) && chery_cam_torque_spoof_active() && !chery_omoda_no_torque_spoof) {
       return true;
     }
-    if ((addr == (int)CHERY_LKAS_INFO) && controls_allowed && !chery_omoda_no_torque_spoof) {
+    if ((addr == (int)CHERY_LKAS_INFO) && safety.controls_allowed && !chery_omoda_no_torque_spoof) {
       return true;
     }
   }

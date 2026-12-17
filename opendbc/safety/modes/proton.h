@@ -41,6 +41,16 @@ static uint8_t proton_get_counter(const CANPacket_t *msg) {
   return counter;
 }
 
+static void proton_gen_crc_lookup_table_8(uint8_t poly, uint8_t *lut) {
+  for (int i = 0; i < 256; i++) {
+    uint8_t crc = (uint8_t)i;
+    for (int j = 0; j < 8; j++) {
+      crc = (crc & 0x80U) ? ((uint8_t)(crc << 1) ^ poly) : (uint8_t)(crc << 1);
+    }
+    lut[i] = crc;
+  }
+}
+
 static uint32_t proton_get_checksum(const CANPacket_t *msg) {
   return msg->data[7];
 }
@@ -60,10 +70,10 @@ static void proton_rx_hook(const CANPacket_t *msg) {
   const int addr = (int)msg->addr;
 
   if ((bus == 0) && (addr == (int)PROTON_GAS_PEDAL)) {
-    gas_pressed = (msg->data[2] > 0U);
+    safety.gas_pressed = (msg->data[2] > 0U);
   }
 
-  vehicle_moving = true;
+  safety.vehicle_moving = true;
 
   // Driver input path for enable/cancel semantics.
   if ((bus == 0) && (addr == (int)PROTON_ACC_BUTTONS)) {
@@ -72,10 +82,10 @@ static void proton_rx_hook(const CANPacket_t *msg) {
     bool cancel_btn = GET_BIT(msg, 15U);  // CRUISE_BTN
 
     if (res_btn || set_btn) {
-      controls_allowed = true;
+      enter_controls();
     }
     if (cancel_btn) {
-      controls_allowed = false;
+      exit_controls();
     }
   }
 
@@ -111,7 +121,7 @@ static bool proton_tx_hook(const CANPacket_t *msg) {
     }
 
     // When steer request is inactive, command must be zero.
-    uint32_t steer_cmd = (GET_BYTES(msg, 4, 2) >> 5) & 0x7FFU;  // STEER_CMD
+    uint32_t steer_cmd = (GET_BYTES_LE(msg, 4, 2) >> 5) & 0x7FFU;  // STEER_CMD
     if (!steer_req && (steer_cmd != 0U)) {
       violation = true;
     }
@@ -174,13 +184,13 @@ static safety_config proton_init(uint16_t param) {
   ignore_ignition_line = ((param & PROTON_SAFETY_PARAM_IGNORE_IGNITION_LINE) != 0U);
   // Sticky copies PROTON_SAFETY_PARAM_IGNORE_IGNITION_LINE for SOM bootkick after SILENT clears ignore_ignition_line on powered panda.
   ignore_ignition_line_sticky = ignore_ignition_line;
-  gen_crc_lookup_table_8(0x2F, proton_crc8_lut_8h2f);
+  proton_gen_crc_lookup_table_8(0x2FU, proton_crc8_lut_8h2f);
   proton_acc_tx_block_frames = 0U;
   proton_lka_tx_block_frames = 0U;
   proton_tq_tx_block_frames = 0U;
   proton_pcm_stock_off_count = 0U;
   proton_pcm_saw_stock_engaged = false;
-  controls_allowed = false;
+  exit_controls();
 
   static const CanMsg PROTON_TX_MSGS[] = {
     {PROTON_ADAS_LKAS, 0, 8, .check_relay = true, .disable_static_blocking = true},

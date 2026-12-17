@@ -45,13 +45,13 @@ static void dnga_rx_hook(const CANPacket_t *msg)
    *   gated by real engagement state and cleared on disengage / faults /
    *   driver override. Preserved exactly here to avoid logic changes.
    */
-  controls_allowed = true;
+  enter_controls();
 
   if (msg->addr == 416U) {
     uint32_t wheelspeed_raw;
 
     wheelspeed_raw = dnga_get_wheelspeed_raw(msg);
-    vehicle_moving = (wheelspeed_raw != 0U);
+    safety.vehicle_moving = (wheelspeed_raw != 0U);
 
   } else {
     /* no action */
@@ -59,7 +59,7 @@ static void dnga_rx_hook(const CANPacket_t *msg)
 
   if (msg->addr == 399U) {
     /* carstate.py: gasPressed = not bool(GAS_PEDAL_2.GAS_PEDAL_STEP) */
-    gas_pressed = (!dnga_get_bit_bool(msg, 1U));
+    safety.gas_pressed = (!dnga_get_bit_bool(msg, 1U));
 
     /* TODO / SUGGESTED SAFETY CHECK:
      *   Consider using gas_pressed in TX hook to suppress or constrain
@@ -74,7 +74,7 @@ static void dnga_rx_hook(const CANPacket_t *msg)
 
   if (msg->addr == 161U) {
     /* BRAKE.BRAKE_ENGAGED: bit 5|1@0+. */
-    brake_pressed = dnga_get_bit_bool(msg, 5U);
+    safety.brake_pressed = dnga_get_bit_bool(msg, 5U);
 
     /* TODO / SUGGESTED SAFETY CHECK:
      *   Consider using brake_pressed in TX hook to reject commanded
@@ -296,7 +296,7 @@ static safety_config dnga_init(uint16_t param)
    *   that requires valid engagement before actuation.
    *   Preserved exactly here to avoid logic changes.
    */
-  controls_allowed = true;
+  enter_controls();
 
   return BUILD_SAFETY_CFG(dnga_rx_checks, DNGA_TX_MSGS);
 }
