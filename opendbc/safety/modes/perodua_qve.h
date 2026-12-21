@@ -43,22 +43,11 @@ static uint8_t perodua_qve_gas_raw(const CANPacket_t *msg) {
 }
 
 static uint16_t perodua_qve_imu_speed_raw(const CANPacket_t *msg) {
-  uint16_t ret = 0U;
-  int i = 2;
-  int bits = 16;
-  const int msb = 16;
-  const int lsb = 33;
-
-  while ((i < 8) && (bits > 0)) {
-    const int byte_lsb = ((lsb / 8) == i) ? lsb : (i * 8);
-    const int byte_msb = ((msb / 8) == i) ? msb : ((i + 1) * 8 - 1);
-    const int size = byte_msb - byte_lsb + 1;
-    const uint16_t d = (msg->data[i] >> (byte_lsb - (i * 8))) & ((1U << size) - 1U);
-    ret |= d << (bits - size);
-    bits -= size;
-    i++;
-  }
-  return ret;
+  const uint32_t byte2 = msg->data[2];
+  const uint32_t byte3 = msg->data[3];
+  const uint32_t byte4 = msg->data[4];
+  const uint32_t raw = ((byte2 & 0x01U) << 15U) | (byte3 << 7U) | (byte4 >> 1U);
+  return (uint16_t)raw;
 }
 
 static void perodua_qve_rx_hook(const CANPacket_t *msg) {
@@ -88,26 +77,28 @@ static void perodua_qve_rx_hook(const CANPacket_t *msg) {
 static bool perodua_qve_tx_hook(const CANPacket_t *msg) {
   // Allow camera lane spoof TX on cam bus. Stock camera still owns 0x80-0x88.
   // check_relay=false on TX_MSGS so stock 0xB0/0xB1 RX does not trip relay fault.
+  bool allowed = false;
   if ((msg->bus == PERODUA_QVE_CAM_BUS) &&
       ((msg->addr == 0xB0U) || (msg->addr == 0xB1U))) {
-    return true;
+    allowed = true;
   }
-  return false;
+  return allowed;
 }
 
 static bool perodua_qve_fwd_hook(int bus_num, int addr) {
   // true = block. Cam bus 2 -> radar bus 0: allow 0x50 and 0x80-0x88 only.
-  if (bus_num != PERODUA_QVE_CAM_BUS) {
-    return false;
+  bool block = true;
+  if (bus_num != (int)PERODUA_QVE_CAM_BUS) {
+    block = false;
+  } else if (addr == (int)PERODUA_QVE_CAM_TO_RADAR_ALLOW) {
+    block = false;
+  } else if ((addr >= (int)PERODUA_QVE_CAM_TO_RADAR_RANGE_LO) &&
+             (addr <= (int)PERODUA_QVE_CAM_TO_RADAR_RANGE_HI)) {
+    block = false;
+  } else {
+    /* Block all other camera-bus messages. */
   }
-  if (addr == (int)PERODUA_QVE_CAM_TO_RADAR_ALLOW) {
-    return false;
-  }
-  if ((addr >= (int)PERODUA_QVE_CAM_TO_RADAR_RANGE_LO) &&
-      (addr <= (int)PERODUA_QVE_CAM_TO_RADAR_RANGE_HI)) {
-    return false;
-  }
-  return true;
+  return block;
 }
 
 static safety_config perodua_qve_init(uint16_t param) {

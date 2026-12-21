@@ -19,7 +19,7 @@ class TestKommuPlatforms(unittest.TestCase):
     for candidate, profile in KOMMU_CONTROL_PROFILES.items():
       with self.subTest(candidate=candidate):
         cp = BydCarInterface.get_params(candidate, gen_empty_fingerprint(), [], False, False, False)
-        self.assertFalse(cp.dashcamOnly)
+        self.assertEqual(cp.dashcamOnly, candidate == BYD_CAR.BYD_SEALION8_DMI)
         self.assertEqual(cp.safetyConfigs[0].safetyModel, structs.CarParams.SafetyModel.byd)
 
         interface = BydCarInterface(cp)
@@ -27,8 +27,8 @@ class TestKommuPlatforms(unittest.TestCase):
         self.assertIs(interface.CC.__class__, profile.controller_class)
         self.assertNotIsInstance(interface.CC, NoOutputCarController)
 
-  def test_byd_non_kommu_stays_dashcam(self):
-    cp = BydCarInterface.get_params(BYD_CAR.BYD_ATTO_3, gen_empty_fingerprint(), [], False, False, False)
+  def test_byd_diagnostic_sealion8_stays_dashcam(self):
+    cp = BydCarInterface.get_params(BYD_CAR.BYD_SEALION8_DMI, gen_empty_fingerprint(), [], False, False, False)
     self.assertTrue(cp.dashcamOnly)
 
   def test_proton_safety_and_controller(self):

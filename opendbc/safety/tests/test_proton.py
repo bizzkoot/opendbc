@@ -32,7 +32,7 @@ class TestProtonSafety(unittest.TestCase):
     return self.safety.safety_tx_hook(msg)
 
   def _pack(self, name: str, bus: int, values: dict):
-    if name in ("ACC_CMD", "ADAS_LKAS", "PCM_BUTTONS"):
+    if name in ("ACC_CMD", "ADAS_LKAS", "PCM_BUTTONS", "ACC_BUTTONS"):
       if "COUNTER" not in values:
         if name == "ACC_CMD":
           values = {**values, "COUNTER": self._acc_counter % 16}
@@ -40,7 +40,8 @@ class TestProtonSafety(unittest.TestCase):
         elif name == "ADAS_LKAS":
           values = {**values, "COUNTER": self._lkas_counter % 16}
           self._lkas_counter += 1
-      return self.packer.make_can_msg_safety(name, bus, values, fix_checksum=_proton_checksum_fix)
+      msg = _proton_checksum_fix(self.packer.make_can_msg(name, bus, values))
+      return libsafety_py.make_CANPacket(msg[0], msg[2], msg[1])
     return self.packer.make_can_msg_safety(name, bus, values)
 
   def _acc_buttons(self, *, res=False, set_btn=False, cancel=False):
@@ -130,12 +131,17 @@ class TestProtonSafety(unittest.TestCase):
   def test_acc_cmd_allowed_when_consistent(self):
     self.assertTrue(self._tx(self._acc_cmd(0, acc_req=True, cruise_disabled=False)))
 
-  def test_fwd_blocks_adas_lkas_on_camera_bus(self):
-    self.assertEqual(-1, self.safety.safety_fwd_hook(2, 432))
+  def test_fwd_blocks_adas_lkas_after_device_tx(self):
+    self.assertEqual(0, self.safety.safety_fwd_hook(2, 432))
+    self.assertTrue(self._tx(self._adas_lkas(steer_req=True, steer_cmd=100)))
+    for _ in range(3):
+      self.assertEqual(-1, self.safety.safety_fwd_hook(2, 432))
+    self.assertEqual(0, self.safety.safety_fwd_hook(2, 432))
 
   def test_fwd_blocks_acc_cmd_after_device_tx(self):
     self.assertTrue(self._tx(self._acc_cmd(0, acc_req=True, cruise_disabled=False)))
-    self.assertEqual(-1, self.safety.safety_fwd_hook(2, 417))
+    for _ in range(3):
+      self.assertEqual(-1, self.safety.safety_fwd_hook(2, 417))
     self.assertEqual(0, self.safety.safety_fwd_hook(2, 417))
 
 

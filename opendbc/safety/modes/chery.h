@@ -55,6 +55,8 @@ static void chery_rx_hook(const CANPacket_t *msg) {
       acc_effective = true;
     } else if (!safety.chery_vehicle_stopped) {
       safety.chery_tiggo22_acc_latched = acc_enable_raw;
+    } else {
+      /* no action */
     }
     pcm_cruise_check(acc_effective);
   }
@@ -127,16 +129,17 @@ static safety_config chery_init(uint16_t param) {
   safety.chery_tiggo22_acc_latched = false;
   safety.chery_tiggo22_set_speed = 0U;
   safety.chery_tiggo22_distance_bar = 3U;
+  safety_config cfg = BUILD_SAFETY_CFG(chery_rx_checks_j7, CHERY_TX_MSGS);
   if (safety_setup.chery_omoda_safety) {
-    return BUILD_SAFETY_CFG(chery_rx_checks_omoda, CHERY_TX_MSGS);
+    cfg = BUILD_SAFETY_CFG(chery_rx_checks_omoda, CHERY_TX_MSGS);
+  } else if (safety_setup.chery_icaur_safety) {
+    cfg = BUILD_SAFETY_CFG(chery_rx_checks_icaur, CHERY_TX_MSGS);
+  } else if (safety_setup.chery_tiggo22_safety) {
+    cfg = BUILD_SAFETY_CFG(chery_rx_checks_tiggo22, CHERY_TX_MSGS);
+  } else {
+    /* Keep the default J7 configuration. */
   }
-  if (safety_setup.chery_icaur_safety) {
-    return BUILD_SAFETY_CFG(chery_rx_checks_icaur, CHERY_TX_MSGS);
-  }
-  if (safety_setup.chery_tiggo22_safety) {
-    return BUILD_SAFETY_CFG(chery_rx_checks_tiggo22, CHERY_TX_MSGS);
-  }
-  return BUILD_SAFETY_CFG(chery_rx_checks_j7, CHERY_TX_MSGS);
+  return cfg;
 }
 
 static bool chery_tx_hook(const CANPacket_t *msg) {
@@ -145,6 +148,8 @@ static bool chery_tx_hook(const CANPacket_t *msg) {
 }
 
 static bool chery_fwd_hook(int bus_num, int addr) {
+  bool block = false;
+
   // cam -> PT: block frames we re-emit on PT ourselves. LKA_STATUS (0x3A5) is
   // left to forward — the cluster uses it for the LKA-engaged indicator and
   // blocking the whole frame caused a meter error in testing.
@@ -153,40 +158,34 @@ static bool chery_fwd_hook(int bus_num, int addr) {
     // While engaged, block so CarController can TX our LKAS / STEER_STATUS.
     if (safety_setup.chery_tiggo22_safety && ((addr == (int)CHERY_TIGGO22_LK) ||
                                  (addr == (int)CHERY_STEER_STATUS))) {
-      return safety.controls_allowed;
+      block = safety.controls_allowed;
+    } else if (addr == (int)CHERY_LANE_KEEP) {
+      block = true;
+    } else if ((addr == (int)CHERY_HUD) && !safety_setup.chery_omoda_safety &&
+               !safety_setup.chery_icaur_safety && !safety_setup.chery_native_hud_fwd) {
+      // Jaecoo: CarController re-emits a cleaned copy of the camera HUD on PT.
+      block = true;
+    } else if ((addr == (int)CHERY_LKAS_INFO) && !safety_setup.chery_omoda_no_torque_spoof) {
+      block = true;
+    } else {
+      /* no action */
     }
-    if (addr == (int)CHERY_LANE_KEEP) {
-      return true;
+  } else if (bus_num == 0) {
+    // PT -> cam blocking gates our bus-2 torque spoof so the cam sees our copy.
+    // EPS is blocked while spoof is active; LKAS_INFO only while cruise is engaged.
+    if ((addr == (int)CHERY_EPS) && chery_cam_torque_spoof_active() &&
+        !safety_setup.chery_omoda_no_torque_spoof) {
+      block = true;
+    } else if ((addr == (int)CHERY_LKAS_INFO) && safety.controls_allowed &&
+               !safety_setup.chery_omoda_no_torque_spoof) {
+      block = true;
+    } else {
+      /* no action */
     }
-    // Jaecoo: block cam HUD so CarController can re-emit a cleaned copy on PT.
-    // Omoda/iCaur/Tiggo (native HUD fwd): leave native HUD (meter errors / no override TX).
-    if ((addr == (int)CHERY_HUD) && !safety_setup.chery_omoda_safety && !safety_setup.chery_icaur_safety && !safety_setup.chery_native_hud_fwd) {
-      return true;
-    }
-    if ((addr == (int)CHERY_LKAS_INFO) && !safety_setup.chery_omoda_no_torque_spoof) {
-      return true;
-    }
-    return false;
+  } else {
+    /* no action */
   }
-  // PT -> cam blocking gates our bus-2 torque spoof so the cam sees our copy:
-  //   EPS (0x1D3):      blocked whenever spoof loop is active (cruise engaged OR
-  //                     vehicle stopped). Passthrough is byte-identical to stock
-  //                     when no tap is active, so blocking while stopped is safe.
-  //   LKAS_INFO (0x394): blocked only while cruise is engaged — at standstill the
-  //                     cam still needs the native frame.
-  //   STEER_RELATED (0xC4): never blocked — cam's calibration watchdog cancels
-  //                     LKAS without it.
-  // When chery_omoda_no_torque_spoof is set, leave native PT->cam torque frames
-  // alone so the meter still sees stock EPS/LKAS while Python spoof is disabled.
-  if (bus_num == 0) {
-    if ((addr == (int)CHERY_EPS) && chery_cam_torque_spoof_active() && !safety_setup.chery_omoda_no_torque_spoof) {
-      return true;
-    }
-    if ((addr == (int)CHERY_LKAS_INFO) && safety.controls_allowed && !safety_setup.chery_omoda_no_torque_spoof) {
-      return true;
-    }
-  }
-  return false;
+  return block;
 }
 
 const safety_hooks chery_hooks = {

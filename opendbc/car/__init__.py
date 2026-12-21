@@ -158,7 +158,6 @@ class CanSignalRateCalculator:
 class CarSpecs:
   wheelbase: float  # meters
   steerRatio: float
-  mass: float = 0.0
   centerToFrontRatio: float = 0.5
   minSteerSpeed: float = 0.0  # m/s
   minEnableSpeed: float = -1.0  # m/s

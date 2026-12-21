@@ -51,7 +51,7 @@ class CAR(Platforms):
       dnga_car("Perodua Alza 2022-26", Footnote.NO_RADAR_REDUNDANCY, kommu_supported=True),
       dnga_car("Toyota Veloz 2022-26", Footnote.NO_RADAR_REDUNDANCY, kommu_supported=True),
     ],
-    CarSpecs(mass=1170.0, wheelbase=2.750, steerRatio=17.0),
+    CarSpecs(wheelbase=2.750, steerRatio=17.0),
     flags=DNGAFlags.SNG,
   )
   PERODUA_ATIVA = DNGAPlatformConfig(
@@ -60,15 +60,15 @@ class CAR(Platforms):
       dnga_car("Perodua Ativa Hybrid 2022", Footnote.BRAKE_PUMP_NOTE, kommu_supported=True),
       dnga_car("Toyota Raize 2021-26"),
     ],
-    CarSpecs(mass=1035.0, wheelbase=2.525, steerRatio=17.0),
+    CarSpecs(wheelbase=2.525, steerRatio=17.0),
   )
   PERODUA_MYVI = DNGAPlatformConfig(
     [dnga_car("Perodua Myvi 2022-26", Footnote.BRAKE_PUMP_NOTE, kommu_supported=True)],
-    CarSpecs(mass=1025.0, wheelbase=2.500, steerRatio=17.4),
+    CarSpecs(wheelbase=2.500, steerRatio=17.4),
   )
   TOYOTA_VIOS = DNGAPlatformConfig(
     [dnga_car("Toyota Vios 2023-26", Footnote.NO_RADAR_REDUNDANCY, kommu_supported=True)],
-    CarSpecs(mass=1035.0, wheelbase=2.620, steerRatio=17.0),
+    CarSpecs(wheelbase=2.620, steerRatio=17.0),
     flags=DNGAFlags.SNG,
   )
 

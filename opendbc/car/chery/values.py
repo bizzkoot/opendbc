@@ -52,11 +52,6 @@ ICAUR_GEAR_MAP = {11: "P", 1: "D", 10: "N", 9: "R"}
 # iCaur 0x245 blinker nibble
 ICAUR_BLINKER_LEFT = (4, 6)
 ICAUR_BLINKER_RIGHT = (8, 9)
-# HUD FOLLOW_DISTANCE: raw 1 = 1-bar (closest) … raw 5 = 5-bar (farthest); 0/6/7 unknown.
-FOLLOW_RAW_TO_PERSONALITY = {1: 0, 2: 0, 3: 1, 4: 2, 5: 2}
-# Tiggo 8 Pro 2022-24 meter DISTANCE_BAR → LongitudinalPersonality.
-# Cluster vs raw (verified): 1 bar=raw 2, 2 bar=raw 0, 3 bar=raw 1, ACC off=raw 3.
-TIGGO_DISTANCE_BAR_TO_PERSONALITY = {2: 0, 0: 1, 1: 2}
 STEER_RELATED_INTERVENTION_RAW_MIN = 36000
 # Jaecoo only: STEER_RELATED status when raw>=36000 (decoded with STEERING_ANGLE factor/offset).
 # iCaur must not use this — 0xC4 STEERING_ANGLE is real road angle there.
@@ -228,7 +223,7 @@ class CAR(Platforms):
       lkc_speed_range="0 - 150",
       max_steering_angle="TBD",
     )],
-    CarSpecs(mass=1980.0, wheelbase=2.67, steerRatio=16.0),
+    CarSpecs(wheelbase=2.67, steerRatio=16.0),
     dbc_dict("chery_general_pt", None),
   )
   CHERY_JAECOO_J7_PETROL = PlatformConfig(
@@ -245,7 +240,7 @@ class CAR(Platforms):
       lkc_speed_range="0 - 150",
       max_steering_angle="TBD",
     )],
-    CarSpecs(mass=1980.0, wheelbase=2.67, steerRatio=16.0),
+    CarSpecs(wheelbase=2.67, steerRatio=16.0),
     dbc_dict("chery_general_pt", None),
   )
   CHERY_TIGGO_8_PRO_2025 = PlatformConfig(
@@ -262,7 +257,7 @@ class CAR(Platforms):
       lkc_speed_range="0 - 150",
       max_steering_angle="TBD",
     )],
-    CarSpecs(mass=1980.0, wheelbase=2.67, steerRatio=16.0),
+    CarSpecs(wheelbase=2.67, steerRatio=16.0),
     dbc_dict("chery_general_pt", None),
   )
   CHERY_TIGGO_8_PRO_2022_2024 = PlatformConfig(
@@ -279,7 +274,7 @@ class CAR(Platforms):
       lkc_speed_range="0 - 150",
       max_steering_angle="TBD",
     )],
-    CarSpecs(mass=1980.0, wheelbase=2.67, steerRatio=16.0),
+    CarSpecs(wheelbase=2.67, steerRatio=16.0),
     dbc_dict("chery_general_pt", None),
   )
   CHERY_OMODA_5 = PlatformConfig(
@@ -296,7 +291,7 @@ class CAR(Platforms):
       lkc_speed_range="0 - 150",
       max_steering_angle="TBD",
     )],
-    CarSpecs(mass=1420.0, wheelbase=2.63, steerRatio=16.0),
+    CarSpecs(wheelbase=2.63, steerRatio=16.0),
     dbc_dict("chery_general_pt", None),
   )
   CHERY_ICAUR_03 = PlatformConfig(
@@ -313,7 +308,7 @@ class CAR(Platforms):
       lkc_speed_range="0 - 150",
       max_steering_angle="TBD",
     )],
-    CarSpecs(mass=1760.0, wheelbase=2.71, steerRatio=16.0),  # steerRatio matches Jaecoo J7  # steerRatio matches Jaecoo J7
+    CarSpecs(wheelbase=2.71, steerRatio=16.0),  # steerRatio matches Jaecoo J7
     dbc_dict("chery_general_pt", None),
   )
 

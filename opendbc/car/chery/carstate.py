@@ -8,7 +8,6 @@ from opendbc.car.chery.values import (
   CANBUS,
   CAR,
   DBC,
-  FOLLOW_RAW_TO_PERSONALITY,
   GEAR_MAP,
   ICAUR_BLINKER_LEFT,
   ICAUR_BLINKER_RIGHT,
@@ -31,7 +30,6 @@ from opendbc.car.chery.values import (
   TIGGO22_LK_PARSER_BYPASS,
   TIGGO22_LK_PARSER_MSGS,
   TIGGO22_PT_PARSER_MSGS,
-  TIGGO_DISTANCE_BAR_TO_PERSONALITY,
 )
 
 ButtonType = structs.CarState.ButtonEvent.Type
@@ -71,7 +69,6 @@ class CarState(CarStateBase):
   def update(self, can_parsers):
     cp, cam = can_parsers[Bus.pt], can_parsers[Bus.cam]
     ret = structs.CarState.new_message()
-    ret.personality = -1
     omoda = self.CP.carFingerprint == CAR.CHERY_OMODA_5
     icaur = self.CP.carFingerprint == CAR.CHERY_ICAUR_03
     tiggo22 = self.CP.carFingerprint == CAR.CHERY_TIGGO_8_PRO_2022_2024
@@ -118,7 +115,6 @@ class CarState(CarStateBase):
       if icaur:
         brake = max(0.0, min(float(cp.vl["ICAUR_BRAKE"]["BRAKE_PRESSURE"]), 1.0))
         ret.brakePressed = brake >= ICAUR_BRAKE_PRESSED
-        ret.brake = brake if ret.brakePressed else 0.0
         ret.gasPressed = cp.vl["ICAUR_GAS"]["GAS_PEDAL_PRESSURE"] >= ICAUR_GAS_PRESSED
         ret.gearShifter = self.parse_gear_shifter(
           ICAUR_GEAR_MAP.get(int(cp.vl["ICAUR_TRANSMISSION"]["GEAR"]))
@@ -140,15 +136,12 @@ class CarState(CarStateBase):
     if omoda or tiggo22 or j7_petrol:
       raw = int(cp.vl["OMODA_BRAKE"]["BRAKE_PRESSURE"] / 0.0188679)
       if raw <= OMODA_BRAKE_PRESSURE_RAW_MAX:
-        ret.brake = raw / OMODA_BRAKE_PRESSURE_RAW_MAX
         ret.brakePressed = raw > OMODA_BRAKE_PRESSURE_RAW_MIN
       else:
-        ret.brake = 0.0
         ret.brakePressed = False
       ret.gearShifter = self.parse_gear_shifter(OMODA_GEAR_MAP.get(int(cp.vl["OMODA_TRANSMISSION"]["GEAR"])))
     elif not icaur:
-      ret.brake = cp.vl["BRAKE_PEDAL"]["BRAKE_PRESSURE"]
-      ret.brakePressed = ret.brake > 0.01
+      ret.brakePressed = cp.vl["BRAKE_PEDAL"]["BRAKE_PRESSURE"] > 0.01
       ret.gearShifter = self.parse_gear_shifter(GEAR_MAP.get(int(cp.vl["TRANSMISSION"]["GEAR"])))
 
     # --- Body / stalk ---
@@ -179,7 +172,6 @@ class CarState(CarStateBase):
       meter = cp.vl["TIGGO8PRO_2022_METER"]
       set_kph = float(meter["SET_SPEED"])
       distance_bar = int(meter["DISTANCE_BAR"])
-      ret.personality = TIGGO_DISTANCE_BAR_TO_PERSONALITY.get(distance_bar, -1)
       acc_enable_raw = bool(cp.vl["LKA_STATUS"]["TIGGO_8_ACC_ENABLE"])
       acc_off_meter = distance_bar == 3  # raw 3 = ACC off on cluster
       pcm = cp.vl["PCM_BUTTONS"]
@@ -209,9 +201,6 @@ class CarState(CarStateBase):
       ret.stockFcw = bool(hud["PCW"])
       set_kph = float(hud["SET_SPEED"])
       self.cruise_state = int(hud["CRUISE_STATE"])
-      distance_raw = int(hud["FOLLOW_DISTANCE"])
-      personality = FOLLOW_RAW_TO_PERSONALITY.get(distance_raw, -1)
-      ret.personality = max(0, min(personality, 2)) if personality != -1 else -1
 
     ret.cruiseState.available = True
     if tiggo22:

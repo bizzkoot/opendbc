@@ -18,9 +18,9 @@ from opendbc.car.byd.kommu.cam_lka_controller_params import KommuCarControllerPa
 from opendbc.car.byd.kommu.sng_helper import SngHelper
 
 # Legacy CAM-LKA controller sources, kept dormant behind the interface noOutput binding.
-BYD_ATTO_STYLE_PLATFORMS = (CAR.BYD_M6, CAR.BYD_SEAL6)
-PLATFORM_CAM_LKA = (CAR.BYD_M6, CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SEAL6, CAR.BYD_SHARK)
-ACCEL_MULT = defaultdict(lambda: 1, {CAR.BYD_M6: 26, CAR.BYD_SEAL6: 26})
+BYD_ATTO_STYLE_PLATFORMS = (CAR.BYD_ATTO_3, CAR.BYD_M6, CAR.BYD_SEAL6)
+PLATFORM_CAM_LKA = (CAR.BYD_ATTO_3, CAR.BYD_M6, CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SEAL6, CAR.BYD_SHARK)
+ACCEL_MULT = defaultdict(lambda: 1, {CAR.BYD_ATTO_3: 26, CAR.BYD_M6: 26, CAR.BYD_SEAL6: 23})
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.lateral import apply_std_steer_angle_limits
 
@@ -71,7 +71,10 @@ class CarController(CarControllerBase):
     self.resume_sequence_next_frame = 0
     self.sng_saw_wait = False
     self.sng_tx_count = 0
-    self.sng = SngHelper(SNG_INITIAL_PRESS_DELAY_S) if CP.carFingerprint not in BYD_OP_LONG_PLATFORMS else None
+    self.sng = (
+      SngHelper(SNG_INITIAL_PRESS_DELAY_S)
+      if CP.carFingerprint not in BYD_OP_LONG_PLATFORMS and CP.carFingerprint != CAR.BYD_SEALION8_DMI else None
+    )
 
   def _start_sng_resume_sequence(self, CS):
     if not (idle := CS.sng_pcm_idle) or len(idle) < 8 or not (msgs := create_resume_sequence(self.packer, idle, self.button_send_bus)):
@@ -190,6 +193,8 @@ class CarController(CarControllerBase):
 
   def update(self, CC, CS, now_nanos):
     del now_nanos
+    if self.CP.carFingerprint == CAR.BYD_SEALION8_DMI:
+      return CC.actuators.as_builder(), []
     can_sends = []
     enabled = CC.latActive
     actuators = CC.actuators
@@ -282,13 +287,18 @@ class CarController(CarControllerBase):
           brake_hold = CS.out.standstill and actuators.accel < 0
           can_sends.append(create_accel_command(self.packer, actuators.accel, long_active, self.accel_mult, brake_hold))
 
-    if self.CP.carFingerprint in PLATFORM_CAM_LKA and self.CP.carFingerprint != CAR.BYD_ATTO_3:
-      cycle_position = self.frame % SPOOF_CYCLE_FRAMES
-      spoof_active = cycle_position < SPOOF_DURATION_FRAMES
-      if self.CP.carFingerprint == CAR.BYD_SEAL6 and not steer_req:
-        spoof_active = False
+    if self.CP.carFingerprint in PLATFORM_CAM_LKA:
+      if self.CP.carFingerprint == CAR.BYD_ATTO_3:
+        spoof_active = True
+        send_spoof = (self.frame % 2) == 0
+      else:
+        cycle_position = self.frame % SPOOF_CYCLE_FRAMES
+        spoof_active = cycle_position < SPOOF_DURATION_FRAMES
+        if self.CP.carFingerprint == CAR.BYD_SEAL6 and not steer_req:
+          spoof_active = False
+        send_spoof = (self.frame % 5) == 0
 
-      if self.frame % 5 == 0:
+      if send_spoof:
         can_sends.append(
           create_steering_torque_spoof_camera(self.packer, lat_active, CS.out.steeringTorque, spoof_active)
         )

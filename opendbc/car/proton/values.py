@@ -66,7 +66,7 @@ class CAR(Platforms):
         **PROTON_SUPPORT_COMMON_FIELDS,
       ),
     ],
-    CarSpecs(mass=1300.0, wheelbase=2.627, steerRatio=15.0, centerToFrontRatio=0.44, tireStiffnessFactor=0.7933),
+    CarSpecs(wheelbase=2.627, steerRatio=15.0, centerToFrontRatio=0.44, tireStiffnessFactor=0.7933),
   )
   PROTON_X50 = ProtonPlatformConfig(
     [
@@ -79,7 +79,7 @@ class CAR(Platforms):
         **PROTON_SUPPORT_COMMON_FIELDS,
       )
     ],
-    CarSpecs(mass=1370.0, wheelbase=2.6, steerRatio=15.0, centerToFrontRatio=0.44, tireStiffnessFactor=0.7933),
+    CarSpecs(wheelbase=2.6, steerRatio=15.0, centerToFrontRatio=0.44, tireStiffnessFactor=0.7933),
     dbc_dict=dbc_dict("proton_general_pt", "proton_radar"),
   )
   PROTON_X70 = ProtonPlatformConfig(
@@ -93,7 +93,7 @@ class CAR(Platforms):
         **PROTON_SUPPORT_COMMON_FIELDS,
       )
     ],
-    CarSpecs(mass=1610.0, wheelbase=2.67, steerRatio=15.0, centerToFrontRatio=0.44, tireStiffnessFactor=0.7933),
+    CarSpecs(wheelbase=2.67, steerRatio=15.0, centerToFrontRatio=0.44, tireStiffnessFactor=0.7933),
   )
   PROTON_X90 = ProtonPlatformConfig(
     [
@@ -106,7 +106,7 @@ class CAR(Platforms):
         **PROTON_SUPPORT_COMMON_FIELDS,
       )
     ],
-    CarSpecs(mass=1705.0, wheelbase=2.805, steerRatio=15.0, centerToFrontRatio=0.44, tireStiffnessFactor=0.7933),
+    CarSpecs(wheelbase=2.805, steerRatio=15.0, centerToFrontRatio=0.44, tireStiffnessFactor=0.7933),
   )
 
 

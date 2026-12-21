@@ -34,7 +34,7 @@ from opendbc.car.perodua_qve.values import (
   GAS_THRESHOLD,
   PARSER_MSGS,
   PCM_BTN_SET_MASK,
-  QVE_DISTANCE_TO_PERSONALITY,
+  QVE_FOLLOW_DISTANCE_BARS,
   QVE_FOLLOW_HUD_B3_TO_BARS,
   qve_follow_distance_bars,
   EPS_TORQUE_BASELINE,
@@ -197,8 +197,7 @@ class CarState(CarStateBase):
     gas = self._gas_pedal_01(cp)
     ret.gasPressed = gas > GAS_THRESHOLD
 
-    ret.brake = self._brake_pedal_01(cp)
-    ret.brakePressed = ret.brake > BRAKE_THRESHOLD
+    ret.brakePressed = self._brake_pedal_01(cp) > BRAKE_THRESHOLD
 
     ret.steeringAngleDeg = float(cp.vl["KINEMATICS"]["STEERING_ANGLE"])
     angle_delta = ret.steeringAngleDeg - self.prev_angle
@@ -270,7 +269,6 @@ class CarState(CarStateBase):
     ret.cruiseState.speedCluster = 0.0
     ret.cruiseState.standstill = ret.standstill
     ret.cruiseState.nonAdaptive = False
-    ret.personality = QVE_DISTANCE_TO_PERSONALITY.get(follow_bars, -1)
 
     pcm_btn_state = int(cp.vl["PCM_BUTTONS"]["PCM_BTN_STATE"])
     acc_cmd_b3 = int(cp.vl["ACC_CMD"]["ACC_CMD_BYTE3"])

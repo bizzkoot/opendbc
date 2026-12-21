@@ -19,10 +19,13 @@ class SngHelper:
     self.radar_sm = None
 
   def lead_ready(self):
-    import cereal.messaging as messaging
+    try:
+      import cereal.messaging as messaging
+    except ModuleNotFoundError:
+      return False
     self.radar_sm = self.radar_sm or messaging.SubMaster(["radarState"])
     self.radar_sm.update(0)
-    if (lead := self.radar_sm["radarState"].leadOne).status:
+    if (lead := self.radar_sm["radarState"].leadOne).present:
       self.lead_gap_at = None
     elif self.lead_latched:
       now = monotonic()
@@ -30,7 +33,7 @@ class SngHelper:
         self.lead_gap_at = now
       elif now - self.lead_gap_at >= SNG_LEAD_TOLERANCE_S:
         self.lead_latched = False
-    return self.lead_latched and lead.status and lead.vLead > SNG_VLEAD_RESUME_THRESHOLD and lead.dRel > SNG_DREL_MIN_M
+    return self.lead_latched and lead.present and lead.vLead > SNG_VLEAD_RESUME_THRESHOLD and lead.dRel > SNG_DREL_MIN_M
 
   def pressed(self, frame):
     self.next = frame + self.repeat_interval

@@ -353,6 +353,14 @@ typedef struct {
   uint8_t proton_pcm_stock_off_count;
   bool proton_pcm_saw_stock_engaged;
 
+  bool byd_alt_engage;
+  bool byd_steering_torque_spoof;
+  bool byd_mpc_lka_engage;
+  bool byd_relax_controls;
+  bool byd_stock_long;
+  bool byd_sealion8_dmi;
+  bool byd_cruise_engaged;
+
   bool chery_vehicle_stopped;
   bool chery_tiggo22_acc_latched;
   uint8_t chery_tiggo22_set_speed;

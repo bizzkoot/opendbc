@@ -240,22 +240,15 @@ class RadarInterface(RadarInterfaceBase):
         self.pts[slot].trackId = slot + 1
 
       pt = self.pts[slot]
-      pt.measured = True
       pt.dRel = d_rel
       pt.yRel = -float(a_msg.get("LAT_DIST", 0.0)) if a_msg.get("VALID", 0) else YREL_UNKNOWN
       pt.vRel = v_rel
-      pt.aRel = pt.yvRel = float("nan")
 
     for slot, pt in list(self.pts.items()):
       if not math.isnan(pt.vRel) and abs(pt.vRel) < VREL_PUBLISH_MIN and slot not in self.creep_vrel_slots:
         pt.vRel = float("nan")
       dh = self.drel_hist.get(slot, [])
       if _is_frozen_drel_only_ghost(dh, pt.vRel):
-        pt.measured = False
-
-    for slot in list(self.pts):
-      pt = self.pts[slot]
-      if not pt.measured or _is_frozen_drel_only_ghost(self.drel_hist.get(slot, []), pt.vRel):
         self._drop_slot(slot)
 
     if self.pts:

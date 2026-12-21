@@ -92,9 +92,10 @@ class LKASConfig(IntEnum):
 
 
 class CAR(Platforms):
-  BYD_ATTO_3 = BydPlatformConfig(
+  BYD_ATTO_3 = KommuBydPlatformConfig(
     [BydCarDocs("BYD Atto 3 2022-25")],
-    CarSpecs(wheelbase=2.72, steerRatio=14.8),
+    CarSpecs(wheelbase=2.72, steerRatio=16.0),
+    {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd"},
   )
 
   # Kommu-only platform metadata. These are deliberately review-only and are
@@ -129,6 +130,12 @@ class CAR(Platforms):
     CarSpecs(wheelbase=3.26, steerRatio=16.0),
     {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd"},
   )
+  # Camera-branch Sealion 8 DM-i is diagnostic-only until control is validated.
+  BYD_SEALION8_DMI = KommuBydPlatformConfig(
+    [CarDocs("BYD Sealion 8 DM-i 2025-26", "DM-i FWD", support_type=SupportType.REVIEW)],
+    CarSpecs(wheelbase=2.95, steerRatio=16.0),
+    {Bus.pt: "byd_general_pt"},
+  )
 
 
 FW_QUERY_CONFIG = FwQueryConfig(
@@ -139,7 +146,9 @@ FW_QUERY_CONFIG = FwQueryConfig(
 
 DBC = CAR.create_dbc_map()
 HUD_MULTIPLIER = 1.12
+BYD_SEALION8_DMI_SAFETY_PARAM = 6
 KOMMU_ACC_MODES = {
+  CAR.BYD_ATTO_3: KommuACCMode.OPENPILOT_LONGITUDINAL,
   CAR.BYD_M6: KommuACCMode.OPENPILOT_LONGITUDINAL,
   CAR.BYD_SONG_PLUS_DMI_21: KommuACCMode.STOCK_ACC,
   CAR.BYD_SEAL: KommuACCMode.STOCK_ACC,

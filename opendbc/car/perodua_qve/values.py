@@ -140,12 +140,7 @@ QVE_FOLLOW_HUD_B3_TO_BARS = {
   0x4C: 3,
   0x4D: 4,
 }
-QVE_DISTANCE_TO_PERSONALITY = {
-  1: 0,  # 1 bar — aggressive
-  2: 1,  # 2 bar — standard
-  3: 2,  # 3 bar — chill
-  4: 2,  # 4 bar — chill
-}
+QVE_FOLLOW_DISTANCE_BARS = frozenset((1, 2, 3, 4))
 FOLLOW_BARS_STABLE_FRAMES = 3
 
 
@@ -153,7 +148,7 @@ def qve_follow_distance_bars(follow_byte: int, hud_byte: int | None = None) -> i
   bars = QVE_FOLLOW_BASE_TO_BARS.get(follow_byte & 0xF0)
   if bars is None:
     bars = follow_byte >> 4
-  if bars not in QVE_DISTANCE_TO_PERSONALITY:
+  if bars not in QVE_FOLLOW_DISTANCE_BARS:
     bars = -1
   if hud_byte is not None:
     hud_bars = QVE_FOLLOW_HUD_B3_TO_BARS.get(hud_byte)
@@ -231,8 +226,8 @@ class CAR(Platforms):
       kommu_supported=True,
       **QVE_SUPPORT_COMMON_FIELDS,
     )],
-    # P01A: 1600 kg kerb, 2680 mm wheelbase, FWD 150 kW BEV (Perodua / Magna Steyr)
-    CarSpecs(mass=1600.0, wheelbase=2.680, steerRatio=15.5),
+    # P01A: 2680 mm wheelbase, FWD 150 kW BEV (Perodua / Magna Steyr)
+    CarSpecs(wheelbase=2.680, steerRatio=15.5),
   )
 
 

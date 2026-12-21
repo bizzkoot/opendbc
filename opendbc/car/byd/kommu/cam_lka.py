@@ -3,6 +3,7 @@ import math
 from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus, create_button_events
 from opendbc.car.common.conversions import Conversions as CV
+from opendbc.car.byd.kommu.cam_lka_can import pack_lkas_hud_status_passthrough
 from opendbc.car.interfaces import CarStateBase
 from opendbc.car.byd.values import DBC, CANBUS, HUD_MULTIPLIER, CAR, BYD_OP_LONG_PLATFORMS
 
@@ -20,6 +21,7 @@ class CarState(CarStateBase):
     super().__init__(CP)
     can_define = CANDefine(DBC[CP.carFingerprint]["pt"])
     self.shifter_values = can_define.dv["DRIVE_STATE"]["GEAR"]
+    self.is_sealion8_dmi = CP.carFingerprint == CAR.BYD_SEALION8_DMI
 
     self.is_cruise_latch = False
     self.prev_angle = 0
@@ -67,19 +69,27 @@ class CarState(CarStateBase):
     self.pt3 = cp_cam.vl["LKAS_HUD_ADAS"]["PT3"]
     self.pt4 = cp_cam.vl["LKAS_HUD_ADAS"]["PT4"]
     self.pt5 = cp_cam.vl["LKAS_HUD_ADAS"]["PT5"]
+    self.lkas_hud_status_passthrough = pack_lkas_hud_status_passthrough(self.abh, self.passthrough)
     self.lkas_healthy = bool(cp_cam.vl["STEERING_MODULE_ADAS"]["EPS_OK"])
 
     ret.brakeHoldActive = False
 
     parser_alt = self._select_long_parser(cp, cp_cam)
 
-    wheel_speed_msg = "WHEEL_SPEED"
+    wheel_speed_msg = "WHEEL_SPEED_ALT" if self.is_sealion8_dmi else "WHEEL_SPEED"
     wheel_speeds = [
       cp.vl[wheel_speed_msg]["WHEELSPEED_FL"],
       cp.vl[wheel_speed_msg]["WHEELSPEED_FR"],
       cp.vl[wheel_speed_msg]["WHEELSPEED_BL"],
       cp.vl[wheel_speed_msg]["WHEELSPEED_BR"],
     ]
+    if self.is_sealion8_dmi:
+      valid_wheel_speeds = [
+        speed for speed in wheel_speeds
+        if math.isfinite(speed) and 0.0 <= speed <= SEALION8_MAX_WHEEL_SPEED_KPH
+      ]
+      wheel_speed = sum(valid_wheel_speeds) / len(valid_wheel_speeds) if valid_wheel_speeds else 0.0
+      wheel_speeds = [wheel_speed] * 4
     self.parse_wheel_speeds(ret, *wheel_speeds)
     ret.vEgoCluster = ret.vEgo * HUD_MULTIPLIER
     ret.standstill = ret.vEgoRaw < 0.01
@@ -101,18 +111,34 @@ class CarState(CarStateBase):
 
     ret.gasPressed = cp.vl["PEDAL"]["GAS_PEDAL"] >= 0.01
 
-    ret.brakePressed = bool(cp.vl["DRIVE_STATE"]["BRAKE_PRESSED"]) or cp.vl["PEDAL"]["BRAKE_PEDAL"] > 0.01
+    brake_pedal = cp.vl["PEDAL"]["BRAKE_PEDAL"]
+    ret.brakePressed = bool(cp.vl["DRIVE_STATE"]["BRAKE_PRESSED"]) or brake_pedal > 0.01
+    if self.is_sealion8_dmi:
+      ret.parkingBrake = bool(cp.vl["STALKS"]["EPB_ACTIVE"])
+      ret.yawRate = cp.vl["YAW_SENSOR"]["YAW_RATE"]
+      ret.aEgo = cp.vl["ACCEL_SENSOR"]["LONGITUDE"]
+      if cp.ts_nanos["IPB"]["BRAKE_PRESSED"]:
+        ret.brakePressed |= bool(cp.vl["IPB"]["BRAKE_PRESSED"])
+      if cp.ts_nanos["PEDAL_PRESSED"]["PEDAL_PRESSED_ACTIVE_LOW"]:
+        ret.brakePressed |= not bool(cp.vl["PEDAL_PRESSED"]["PEDAL_PRESSED_ACTIVE_LOW"])
 
     ret.steeringAngleDeg = cp.vl["STEER_MODULE_2"]["STEER_ANGLE_2"]
     steer_dir = 1 if (ret.steeringAngleDeg - self.prev_angle >= 0) else -1
     self.prev_angle = ret.steeringAngleDeg
     ret.steeringTorque = cp.vl["STEERING_TORQUE"]["MAIN_TORQUE"]
     driver_eps_torque = cp.vl["STEER_MODULE_2"]["DRIVER_EPS_TORQUE"]
-    ret.steeringTorqueEps = driver_eps_torque * steer_dir
-    ret.steeringPressed = bool(abs(ret.steeringTorqueEps) > 6)
+    if self.is_sealion8_dmi:
+      ret.steeringPressed = False
+    else:
+      ret.steeringTorqueEps = driver_eps_torque * steer_dir
+      ret.steeringPressed = bool(abs(ret.steeringTorqueEps) > 6)
 
     ret.stockAeb = False
     ret.stockFcw = False
+    if self.is_sealion8_dmi:
+      ret.stockLkas = bool(cp_cam.vl["LKAS_HUD_ADAS"]["LKAS_ENABLED"])
+      ret.stockAeb = bool(parser_alt.vl["ACC_HUD_ADAS"]["AEB"])
+      ret.stockFcw = bool(parser_alt.vl["ACC_HUD_ADAS"]["FCW"])
     hud_acc_on1 = bool(parser_alt.vl["ACC_HUD_ADAS"]["ACC_ON1"])
     hud_acc_ctrl = bool(parser_alt.vl["ACC_HUD_ADAS"]["ACC_CONTROLLABLE_AND_ON"])
     ret.cruiseState.available = hud_acc_on1 or hud_acc_ctrl
@@ -120,7 +146,7 @@ class CarState(CarStateBase):
       ret.cruiseState.available |= bool(parser_alt.vl["ACC_HUD_ADAS"]["ACC_ON2"])
 
     prev_distance_val = self.distance_val
-    self.distance_val = int(parser_alt.vl["ACC_HUD_ADAS"]["SET_DISTANCE"]) if self.op_long else 1
+    self.distance_val = int(parser_alt.vl["ACC_HUD_ADAS"]["SET_DISTANCE"]) if self.op_long or self.is_sealion8_dmi else 1
     if self.distance_val != prev_distance_val:
       ret.buttonEvents = create_button_events(1, 0, {1: ButtonType.gapAdjustCruise}) + \
                          create_button_events(0, 1, {1: ButtonType.gapAdjustCruise})
@@ -156,10 +182,12 @@ class CarState(CarStateBase):
     if hud_clears_latch or ret.brakePressed or acc_cmd_clears_latch:
       self.is_cruise_latch = False
 
-    if self.CP.carFingerprint in (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SEAL6, CAR.BYD_SHARK, CAR.BYD_M6):
+    if self.CP.carFingerprint in (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SEAL6, CAR.BYD_SHARK, CAR.BYD_M6, CAR.BYD_SEALION8_DMI):
       ret.cruiseState.enabled = (cruise_state := parser_alt.vl["ACC_HUD_ADAS"]["CRUISE_STATE"]) in (3, 5, 6, 7)
       self.cruise_standstill = cruise_state in (6, 7) and ret.standstill
       self.standstill_wait = cruise_state == 7
+      if self.is_sealion8_dmi:
+        ret.cruiseState.standstill = self.cruise_standstill
     else:
       ret.cruiseState.enabled = self.is_cruise_latch
 
@@ -167,6 +195,10 @@ class CarState(CarStateBase):
     ret.rightBlinker = bool(cp.vl["STALKS"]["RIGHT_BLINKER"])
     ret.genericToggle = bool(cp.vl["STALKS"]["GENERIC_TOGGLE"])
     ret.espDisabled = False
+
+    if self.CP.carFingerprint != CAR.BYD_SEAL6:
+      ret.leftBlindspot = bool(cp.vl["BSM"]["LEFT_APPROACH"])
+      ret.rightBlindspot = bool(cp.vl["BSM"]["RIGHT_APPROACH"])
 
     self.lss_state = cp_cam.vl["LKAS_HUD_ADAS"]["LSS_STATE"]
     self.lss_alert = cp_cam.vl["LKAS_HUD_ADAS"]["SETTINGS"]
@@ -189,12 +221,25 @@ class CarState(CarStateBase):
       ("STEERING_TORQUE", 50),
       ("STALKS", math.nan),
       ("PCM_BUTTONS", math.nan),
-      ("WHEEL_SPEED", 50),
+      ("WHEEL_SPEED_ALT" if CP.carFingerprint == CAR.BYD_SEALION8_DMI else "WHEEL_SPEED", 50),
     ]
 
-    if CP.carFingerprint in (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SHARK):
+    if CP.carFingerprint != CAR.BYD_SEAL6:
+      signals.append(("BSM", 20))
+
+    if CP.carFingerprint in (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SHARK, CAR.BYD_SEALION8_DMI):
       signals.append(("ACC_CMD", 50))
       signals.append(("ACC_HUD_ADAS", 50))
+
+    if CP.carFingerprint == CAR.BYD_SEALION8_DMI:
+      signals.append(("ECM", math.nan))
+      signals.append(("ACCEL_SENSOR", math.nan))
+      signals.append(("ACC_AEB", math.nan))
+      signals.append(("EPB_NG", math.nan))
+      signals.append(("ESC", math.nan))
+      signals.append(("IPB", math.nan))
+      signals.append(("PEDAL_PRESSED", math.nan))
+      signals.append(("YAW_SENSOR", math.nan))
 
     return CANParser(DBC[CP.carFingerprint]["pt"], signals, CANBUS.main_bus)
 
@@ -211,4 +256,5 @@ class CarState(CarStateBase):
 
     # This Sealion 8 capture has full-rate copies on the PT bus and sparse stale
     # duplicates on bus 2. Keep reading these HUD/steering health fields from bus 0.
-    return CANParser(DBC[CP.carFingerprint]["pt"], signals, CANBUS.cam_bus)
+    bus = CANBUS.main_bus if CP.carFingerprint == CAR.BYD_SEALION8_DMI else CANBUS.cam_bus
+    return CANParser(DBC[CP.carFingerprint]["pt"], signals, bus)

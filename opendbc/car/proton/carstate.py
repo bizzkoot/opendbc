@@ -21,11 +21,6 @@ except (ImportError, ModuleNotFoundError):
       return False
 
 ButtonType = structs.CarState.ButtonEvent.Type
-PROTON_DISTANCE_TO_PERSONALITY = {
-  1: 0,  # 1 bar
-  2: 1,  # 2 bar
-  3: 2,  # 3 bar
-}
 BLINKER_MIN = 2.25 # Minimum turn signal length in seconds
 
 class Dir(Enum):
