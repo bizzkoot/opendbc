@@ -5,7 +5,9 @@ from opendbc.car import Bus, create_button_events
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.byd.kommu.cam_lka_can import pack_lkas_hud_status_passthrough
 from opendbc.car.interfaces import CarStateBase
-from opendbc.car.byd.values import DBC, CANBUS, HUD_MULTIPLIER, CAR, BYD_OP_LONG_PLATFORMS
+from opendbc.car.byd.values import (
+  DBC, CANBUS, HUD_MULTIPLIER, CAR, BYD_OP_LONG_PLATFORMS, BYD_CAM_BUS_ACC_PLATFORMS,
+)
 
 ButtonType = structs.CarState.ButtonEvent.Type
 SEALION8_MAX_WHEEL_SPEED_KPH = 300.0
@@ -45,10 +47,9 @@ class CarState(CarStateBase):
     self.sng_pcm_idle = None
 
   def _select_long_parser(self, cp, cp_cam):
-    if self.CP.carFingerprint in BYD_OP_LONG_PLATFORMS:
-      self.op_long = True
+    self.op_long = self.CP.carFingerprint in BYD_OP_LONG_PLATFORMS
+    if self.CP.carFingerprint in BYD_CAM_BUS_ACC_PLATFORMS:
       return cp_cam
-    self.op_long = False
     return cp
 
   def update(self, can_parsers):
@@ -227,11 +228,9 @@ class CarState(CarStateBase):
     if CP.carFingerprint != CAR.BYD_SEAL6:
       signals.append(("BSM", 20))
 
-    if CP.carFingerprint in (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SHARK, CAR.BYD_SEALION8_DMI):
+    if CP.carFingerprint == CAR.BYD_SEALION8_DMI:
       signals.append(("ACC_CMD", 50))
       signals.append(("ACC_HUD_ADAS", 50))
-
-    if CP.carFingerprint == CAR.BYD_SEALION8_DMI:
       signals.append(("ECM", math.nan))
       signals.append(("ACCEL_SENSOR", math.nan))
       signals.append(("ACC_AEB", math.nan))
@@ -250,7 +249,7 @@ class CarState(CarStateBase):
       ("STEERING_MODULE_ADAS", 50),
     ]
 
-    if CP.carFingerprint in BYD_OP_LONG_PLATFORMS:
+    if CP.carFingerprint in BYD_CAM_BUS_ACC_PLATFORMS:
       signals.append(("ACC_CMD", 50))
       signals.append(("ACC_HUD_ADAS", 50))
 

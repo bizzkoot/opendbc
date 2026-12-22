@@ -1,3 +1,4 @@
+from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum, IntFlag
 
@@ -122,7 +123,7 @@ class CAR(Platforms):
   )
   BYD_SEAL6 = KommuBydPlatformConfig(
     [CarDocs("BYD Seal 6 2025-26", "All", support_type=SupportType.REVIEW)],
-    CarSpecs(wheelbase=2.79, steerRatio=16.0),
+    CarSpecs(wheelbase=2.79, steerRatio=17.0),
     {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_seal6_fd"},
   )
   BYD_SHARK = KommuBydPlatformConfig(
@@ -157,3 +158,21 @@ KOMMU_ACC_MODES = {
   CAR.BYD_SHARK: KommuACCMode.STOCK_ACC,
 }
 BYD_OP_LONG_PLATFORMS = tuple(car for car, mode in KOMMU_ACC_MODES.items() if mode is KommuACCMode.OPENPILOT_LONGITUDINAL)
+PLATFORM_MPC_LKA = (CAR.BYD_SONG_PLUS_DMI_21,)
+BYD_ATTO_STYLE_PLATFORMS = (CAR.BYD_ATTO_3, CAR.BYD_M6, CAR.BYD_SEAL6)
+PLATFORM_CAM_LKA = (
+  CAR.BYD_ATTO_3, CAR.BYD_M6, CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SEAL6, CAR.BYD_SHARK,
+)
+# After KA2 intercept, camera ACC HUD/CMD stay on bus 2. Sealion 8 keeps ACC on the PT bus.
+BYD_CAM_BUS_ACC_PLATFORMS = BYD_OP_LONG_PLATFORMS + (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SHARK)
+ACCEL_MULT = defaultdict(
+  lambda: 1,
+  {
+    CAR.BYD_ATTO_3: 26,
+    CAR.BYD_M6: 26,
+    CAR.BYD_SEAL: 1,
+    CAR.BYD_SEALION7: 1,
+    CAR.BYD_SEAL6: 23,
+    CAR.BYD_SHARK: 1,
+  },
+)

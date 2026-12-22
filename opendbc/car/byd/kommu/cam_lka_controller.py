@@ -11,16 +11,11 @@ from opendbc.car.byd.kommu.cam_lka_can import (
   create_steering_torque_spoof_camera,
   send_buttons,
 )
-from collections import defaultdict
-
-from opendbc.car.byd.values import DBC, CAR, CANBUS, BYD_OP_LONG_PLATFORMS
+from opendbc.car.byd.values import (
+  DBC, CAR, CANBUS, BYD_OP_LONG_PLATFORMS, BYD_ATTO_STYLE_PLATFORMS, PLATFORM_CAM_LKA, ACCEL_MULT,
+)
 from opendbc.car.byd.kommu.cam_lka_controller_params import KommuCarControllerParams as CarControllerParams
 from opendbc.car.byd.kommu.sng_helper import SngHelper
-
-# Legacy CAM-LKA controller sources, kept dormant behind the interface noOutput binding.
-BYD_ATTO_STYLE_PLATFORMS = (CAR.BYD_ATTO_3, CAR.BYD_M6, CAR.BYD_SEAL6)
-PLATFORM_CAM_LKA = (CAR.BYD_ATTO_3, CAR.BYD_M6, CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SEAL6, CAR.BYD_SHARK)
-ACCEL_MULT = defaultdict(lambda: 1, {CAR.BYD_ATTO_3: 26, CAR.BYD_M6: 26, CAR.BYD_SEAL6: 23})
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.lateral import apply_std_steer_angle_limits
 

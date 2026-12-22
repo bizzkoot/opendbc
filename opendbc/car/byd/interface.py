@@ -11,10 +11,8 @@ from opendbc.car.byd.kommu.mpc_lka import CarState as KommuMpcLkaCarState
 from opendbc.car.byd.radar_interface import RadarInterface
 from opendbc.car.byd.values import (
   CAR, BydFlags, BYD_SEALION8_DMI_SAFETY_PARAM, CANBUS, KOMMU_ACC_MODES, KommuACCMode,
+  PLATFORM_MPC_LKA, BYD_ATTO_STYLE_PLATFORMS,
 )
-
-PLATFORM_MPC_LKA = (CAR.BYD_SONG_PLUS_DMI_21,)
-BYD_ATTO_STYLE_PLATFORMS = (CAR.BYD_ATTO_3, CAR.BYD_M6, CAR.BYD_SEAL6)
 
 
 @dataclass(frozen=True)

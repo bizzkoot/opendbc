@@ -39,7 +39,7 @@ void ignition_can_reset(void) {
 
 void ignition_can_hook(const CANPacket_t *msg) {
   // GM exception
-  if (msg_matches(msg, 0x1F1U, 0U, 8U)) {
+  if (msg_matches(msg, 0x1F1U, 0U, 8U) && !safety_setup.ignore_ignition_line) {
     // SystemPowerMode (2=Run, 3=Crank Request)
     ignition_can = GET_BIT(msg, 1U);
     ignition_can_cnt = 0U;

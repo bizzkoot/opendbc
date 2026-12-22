@@ -22,11 +22,8 @@ static void byd_rx_hook(const CANPacket_t *msg) {
       update_sample(&safety.angle_meas, angle_meas_new);
     }
 
-    if (addr == 834) {
-      safety.gas_pressed = (msg->data[0] > 0U);
-      safety.brake_pressed = (msg->data[1] > 0U);
-    }
-
+    // PEDAL (834) is an analog pedal position, not a boolean. DRIVE_STATE (578)
+    // is the brake/gas source that matches CarState on these BYD platforms.
     if (addr == 578) {
       safety.gas_pressed = ((msg->data[3] & 0x7FU) > 0U);  // DRIVE_STATE.RAW_THROTTLE
       safety.brake_pressed = ((msg->data[4] >> 5U) & 1U) != 0U;  // DRIVE_STATE.BRAKE_PRESSED
@@ -42,9 +39,13 @@ static void byd_rx_hook(const CANPacket_t *msg) {
       safety.vehicle_moving = speed > 0.0f;
       UPDATE_VEHICLE_SPEED(speed);
     } else if (!safety.byd_sealion8_dmi && (addr == 496)) {
-      uint16_t speed_raw = (uint16_t)(GET_BYTES_LE(msg, 0, 2) & 0xFFFFU);
-      float speed = ((float)speed_raw) * 0.1f * (1.0f / 3.6f);
-      safety.vehicle_moving = speed > 0.0f;
+      // WHEEL_SPEED is 12-bit per wheel. Average the two driven-axle samples used by master.
+      uint16_t fl_raw = (uint16_t)(((msg->data[1] & 0x0FU) << 8U) | msg->data[0]);
+      uint16_t bl_raw = (uint16_t)(((msg->data[3] & 0x0FU) << 8U) | msg->data[2]);
+      float fl_ms = ((float)fl_raw) * 0.1f * (1.0f / 3.6f);
+      float bl_ms = ((float)bl_raw) * 0.1f * (1.0f / 3.6f);
+      float speed = (fl_ms + bl_ms) * 0.5f;
+      safety.vehicle_moving = speed > 0.1f;
       UPDATE_VEHICLE_SPEED(speed);
     } else {
       /* no action */
@@ -157,7 +158,16 @@ static bool byd_tx_hook(const CANPacket_t *msg) {
       .steer_ratio = 16.f,
       .wheelbase = 2.72f,
     };
-    violation = steer_angle_cmd_checks_vm(desired_angle, lka_active, BYD_STEERING_LIMITS, BYD_STEERING_PARAMS);
+    // Kommu BYD packers send angle 0 when STEER_REQ is clear. The 1.0 VM inactive
+    // check instead requires the command to track the measured wheel angle, which
+    // rejected nearly every inactive 0x1E2 frame on the Seal 6 drive.
+    if (!lka_active) {
+      violation = desired_angle != 0;
+      // Keep the rate limiter anchored to the measured wheel angle while inactive.
+      safety.desired_angle_last = safety.angle_meas.values[0];
+    } else {
+      violation = steer_angle_cmd_checks_vm(desired_angle, lka_active, BYD_STEERING_LIMITS, BYD_STEERING_PARAMS);
+    }
   } else if (addr == (int)BYD_ACC_CMD) {
     if (safety.byd_stock_long) {
       violation = true;
@@ -223,6 +233,14 @@ static safety_config byd_init(uint16_t param) {
     {0x32E, 0, 8, .check_relay = false},
     {0x3B0, 0, 8, .check_relay = false},
   };
+  // Stock longitudinal: forward camera ACC_CMD and do not allow openpilot to TX it.
+  static const CanMsg BYD_TX_MSGS_STOCK_LONG[] = {
+    {0x1E2, 0, 8, .check_relay = true},
+    {0x316, 0, 8, .check_relay = true},
+    {0x3B0, 0, 8, .check_relay = false},
+    {0x3B0, 2, 8, .check_relay = false},
+    {0x1FC, 2, 8, .check_relay = false},
+  };
 
   static const RxCheck byd_rx_checks[] = {
     {.msg = {{287, 0, 5, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
@@ -240,30 +258,27 @@ static safety_config byd_init(uint16_t param) {
     safety.byd_steering_torque_spoof = true;
     cfg = BUILD_SAFETY_CFG(byd_rx_checks, BYD_TX_MSGS);
   } else if (param == 2U) {
+    // Seal / Sealion 7 / Shark: KA2 intercept leaves camera ACC HUD and ACC_CMD on bus 2.
     static const RxCheck byd_rx_checks_alt[] = {
       {.msg = {{287, 0, 5, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
       {.msg = {{496, 0, 8, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
       {.msg = {{508, 0, 8, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
       {.msg = {{834, 0, 8, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+      {.msg = {{578, 0, 8, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
       {.msg = {{944, 0, 8, 20U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
-      {.msg = {{813, 0, 8, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+      {.msg = {{813, 2, 8, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+      {.msg = {{814, 2, 8, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
     };
     safety.byd_alt_engage = true;
     safety.byd_steering_torque_spoof = true;
     safety.byd_relax_controls = true;
-    cfg = BUILD_SAFETY_CFG(byd_rx_checks_alt, BYD_TX_MSGS);
+    safety.byd_stock_long = true;
+    cfg = BUILD_SAFETY_CFG(byd_rx_checks_alt, BYD_TX_MSGS_STOCK_LONG);
   } else if (param == 3U) {
     safety.byd_alt_engage = true;
     safety.byd_steering_torque_spoof = true;
     cfg = BUILD_SAFETY_CFG(byd_rx_checks, BYD_TX_MSGS);
   } else if (param == 5U) {
-    static const CanMsg BYD_TX_MSGS_STOCK_LONG[] = {
-      {0x1E2, 0, 8, .check_relay = true},
-      {0x316, 0, 8, .check_relay = true},
-      {0x3B0, 0, 8, .check_relay = false},
-      {0x3B0, 2, 8, .check_relay = false},
-      {0x1FC, 2, 8, .check_relay = false},
-    };
     safety.byd_alt_engage = true;
     safety.byd_steering_torque_spoof = true;
     safety.byd_stock_long = true;
