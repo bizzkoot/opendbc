@@ -10,7 +10,7 @@ from opendbc.car.byd.kommu.mpc_lka_controller import CarController as KommuMpcLk
 from opendbc.car.byd.kommu.mpc_lka import CarState as KommuMpcLkaCarState
 from opendbc.car.byd.radar_interface import RadarInterface
 from opendbc.car.byd.values import (
-  CAR, BydFlags, BYD_SEALION8_DMI_SAFETY_PARAM, CANBUS, KOMMU_ACC_MODES, KommuACCMode,
+  CAR, BydFlags, BYD_SEALION8_DMI_SAFETY_PARAM, BYD_SEAL6_SAFETY_PARAM, CANBUS, KOMMU_ACC_MODES, KommuACCMode,
   PLATFORM_MPC_LKA, BYD_ATTO_STYLE_PLATFORMS,
 )
 
@@ -67,6 +67,7 @@ def _configure_kommu_byd_params(ret: structs.CarParams, candidate: str) -> None:
     else:
       ret.safetyConfigs[0].safetyParam = 3
     if candidate == CAR.BYD_SEAL6:
+      ret.safetyConfigs[0].safetyParam = BYD_SEAL6_SAFETY_PARAM
       ret.pcmCruise = True
   elif candidate in (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SHARK):
     ret.steerControlType = structs.CarParams.SteerControlType.angle

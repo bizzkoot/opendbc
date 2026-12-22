@@ -359,6 +359,7 @@ typedef struct {
   bool byd_relax_controls;
   bool byd_stock_long;
   bool byd_sealion8_dmi;
+  bool byd_seal6_pedal_gas;
   bool byd_cruise_engaged;
 
   bool chery_vehicle_stopped;

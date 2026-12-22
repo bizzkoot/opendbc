@@ -2,7 +2,7 @@ import unittest
 
 from opendbc.car import gen_empty_fingerprint, structs
 from opendbc.car.byd.interface import KOMMU_CONTROL_PROFILES, CarInterface as BydCarInterface
-from opendbc.car.byd.values import CAR as BYD_CAR
+from opendbc.car.byd.values import CAR as BYD_CAR, BYD_SEAL6_SAFETY_PARAM
 from opendbc.car.chery.interface import CarInterface as CheryCarInterface
 from opendbc.car.chery.values import CAR as CHERY_CAR
 from opendbc.car.dnga.interface import CarInterface as DngaCarInterface
@@ -21,6 +21,10 @@ class TestKommuPlatforms(unittest.TestCase):
         cp = BydCarInterface.get_params(candidate, gen_empty_fingerprint(), [], False, False, False)
         self.assertEqual(cp.dashcamOnly, candidate == BYD_CAR.BYD_SEALION8_DMI)
         self.assertEqual(cp.safetyConfigs[0].safetyModel, structs.CarParams.SafetyModel.byd)
+        if candidate == BYD_CAR.BYD_SEAL6:
+          self.assertEqual(cp.safetyConfigs[0].safetyParam, BYD_SEAL6_SAFETY_PARAM)
+        elif candidate == BYD_CAR.BYD_M6:
+          self.assertEqual(cp.safetyConfigs[0].safetyParam, 3)
 
         interface = BydCarInterface(cp)
         self.assertIs(interface.CS.__class__, profile.state_class)

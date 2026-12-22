@@ -22,10 +22,15 @@ static void byd_rx_hook(const CANPacket_t *msg) {
       update_sample(&safety.angle_meas, angle_meas_new);
     }
 
-    // PEDAL (834) is an analog pedal position, not a boolean. DRIVE_STATE (578)
-    // is the brake/gas source that matches CarState on these BYD platforms.
+    // Seal 6 uses PEDAL (834) for driver accelerator input. DRIVE_STATE.RAW_THROTTLE
+    // can include actuator throttle, so it must not suppress openpilot ACC_CMD.
+    if (safety.byd_seal6_pedal_gas && (addr == 834)) {
+      safety.gas_pressed = msg->data[0] > 0U;  // PEDAL.GAS_PEDAL, 0.01 units
+    }
     if (addr == 578) {
-      safety.gas_pressed = ((msg->data[3] & 0x7FU) > 0U);  // DRIVE_STATE.RAW_THROTTLE
+      if (!safety.byd_seal6_pedal_gas) {
+        safety.gas_pressed = ((msg->data[3] & 0x7FU) > 0U);  // DRIVE_STATE.RAW_THROTTLE
+      }
       safety.brake_pressed = ((msg->data[4] >> 5U) & 1U) != 0U;  // DRIVE_STATE.BRAKE_PRESSED
     }
 
@@ -216,6 +221,7 @@ static safety_config byd_init(uint16_t param) {
   safety.byd_relax_controls = false;
   safety.byd_stock_long = false;
   safety.byd_sealion8_dmi = false;
+  safety.byd_seal6_pedal_gas = false;
   safety.byd_cruise_engaged = false;
 
   safety_config cfg;
@@ -274,9 +280,10 @@ static safety_config byd_init(uint16_t param) {
     safety.byd_relax_controls = true;
     safety.byd_stock_long = true;
     cfg = BUILD_SAFETY_CFG(byd_rx_checks_alt, BYD_TX_MSGS_STOCK_LONG);
-  } else if (param == 3U) {
+  } else if ((param == 3U) || (param == 7U)) {
     safety.byd_alt_engage = true;
     safety.byd_steering_torque_spoof = true;
+    safety.byd_seal6_pedal_gas = (param == 7U);
     cfg = BUILD_SAFETY_CFG(byd_rx_checks, BYD_TX_MSGS);
   } else if (param == 5U) {
     safety.byd_alt_engage = true;

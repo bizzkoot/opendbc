@@ -14,10 +14,14 @@ from opendbc.car.byd.kommu.cam_lka_can import (
 from opendbc.car.byd.values import (
   DBC, CAR, CANBUS, BYD_OP_LONG_PLATFORMS, BYD_ATTO_STYLE_PLATFORMS, PLATFORM_CAM_LKA, ACCEL_MULT,
 )
-from opendbc.car.byd.kommu.cam_lka_controller_params import KommuCarControllerParams as CarControllerParams
+from opendbc.car.byd.kommu.cam_lka_controller_params import (
+  KommuCarControllerParams as CarControllerParams, KommuSafetyControllerParams,
+)
+from opendbc.car.byd.carcontroller import get_safety_CP
+from opendbc.car.vehicle_model import VehicleModel
 from opendbc.car.byd.kommu.sng_helper import SngHelper
 from opendbc.car.interfaces import CarControllerBase
-from opendbc.car.lateral import apply_std_steer_angle_limits
+from opendbc.car.lateral import apply_std_steer_angle_limits, apply_steer_angle_limits_vm
 
 STEER_LOWPASS_HZ = 2
 STEER_DT = 0.02
@@ -52,6 +56,8 @@ class CarController(CarControllerBase):
 
     self.lka_active = False
     self.last_apply_angle = 0
+    self.prev_steer_req = False
+    self.VM = VehicleModel(get_safety_CP())
     self.accel_mult = ACCEL_MULT[CP.carFingerprint]
     self.lka_cooldown = 0
     self.prev_press = False
@@ -167,23 +173,38 @@ class CarController(CarControllerBase):
 
     limits = CarControllerParams.ANGLE_LIMITS
     after_lowpass = lowpass_1pole(actuators.steeringAngleDeg, self.last_apply_angle)
-    after_std = apply_std_steer_angle_limits(
+    # Apply the camera branch's measured-angle window to the target before either
+    # rate limiter, so no later clip can undo the camera or Panda safety limits.
+    requested_angle = float(np.clip(
       after_lowpass,
+      meas_deg - MAX_STEER_ANGLE_OFFSET_DEG,
+      meas_deg + MAX_STEER_ANGLE_OFFSET_DEG,
+    ))
+    camera_limited = apply_std_steer_angle_limits(
+      requested_angle,
       self.last_apply_angle,
       CS.out.vEgo,
       meas_deg,
       lat_active,
       limits,
     )
-    lo = meas_deg - MAX_STEER_ANGLE_OFFSET_DEG
-    hi = meas_deg + MAX_STEER_ANGLE_OFFSET_DEG
-    apply_angle = float(np.clip(after_std, lo, hi))
+    # CarState vEgoRaw includes wheelSpeedFactor; Panda uses the unscaled CAN
+    # wheel speed. Undo the calibration and omit Panda's -1 m/s tolerance here,
+    # making the controller's VM limit at least as conservative as safety.
+    safety_speed = CS.out.vEgoRaw / max(float(self.CP.wheelSpeedFactor), 1e-6)
+    apply_angle = apply_steer_angle_limits_vm(
+      camera_limited,
+      self.last_apply_angle,
+      safety_speed,
+      meas_deg,
+      lat_active,
+      KommuSafetyControllerParams,
+      self.VM,
+    )
     self.last_apply_angle = apply_angle
 
     eps = STEER_ANGLE_LIMIT_WARN_EPS_DEG
-    meas_clip_limited = abs(after_std - apply_angle) > eps
-    angle_max_limited = abs(apply_angle) >= limits.STEER_ANGLE_MAX - eps
-    steer_angle_limited = meas_clip_limited or angle_max_limited
+    steer_angle_limited = abs(after_lowpass - apply_angle) > eps
     return apply_angle, steer_angle_limited
 
   def update(self, CC, CS, now_nanos):
@@ -230,6 +251,12 @@ class CarController(CarControllerBase):
       self.seal6_steer_override = False
       self.seal6_override_clear = 0
       self.seal6_override_enter = 0
+
+    # Start each active interval from the measured wheel angle, matching Panda's
+    # inactive-command reset and preventing a stale rate-limiter baseline.
+    if steer_req and not self.prev_steer_req:
+      self.last_apply_angle = CS.out.steeringAngleDeg
+    self.prev_steer_req = steer_req
 
     apply_angle = CS.out.steeringAngleDeg
     hand_on_wheel_warning = False
