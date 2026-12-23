@@ -9,14 +9,50 @@ from opendbc.car.byd.values import (
   DBC, CANBUS, HUD_MULTIPLIER, CAR, BYD_OP_LONG_PLATFORMS, BYD_CAM_BUS_ACC_PLATFORMS,
 )
 
+try:
+  from openpilot.common.params import Params
+except (ImportError, ModuleNotFoundError):
+  class Params:
+    def put(self, _key, _value):
+      pass
+
 ButtonType = structs.CarState.ButtonEvent.Type
 SEALION8_MAX_WHEEL_SPEED_KPH = 300.0
 BYD_DISTANCE_TO_PERSONALITY = {
   1: 0,  # 1 bar
   2: 1,  # 2 bar
   4: 2,  # 3 bar
-  8: 2,  # 4 bar
 }
+BYD_VALID_DISTANCE_VALUES = frozenset(BYD_DISTANCE_TO_PERSONALITY)
+BYD_ACC_NOTIFY_DISENGAGE = 2
+
+
+def update_byd_distance_personality(params, prev_distance_val, distance_val, notify):
+  # ACC_HUD_ADAS clears SET_DISTANCE to zero when cruise disengages. Ignore that
+  # and any unmapped values; only real changes between known settings update the param.
+  if (
+    prev_distance_val not in BYD_VALID_DISTANCE_VALUES or
+    distance_val not in BYD_VALID_DISTANCE_VALUES or
+    prev_distance_val == distance_val or notify == BYD_ACC_NOTIFY_DISENGAGE
+  ):
+    return False
+
+  params.put("LongitudinalPersonality", BYD_DISTANCE_TO_PERSONALITY[distance_val])
+  return True
+
+
+def create_gap_adjust_events(prev_distance_val, distance_val, notify):
+  # ACC_HUD_ADAS clears SET_DISTANCE to zero when cruise disengages. That
+  # transition is not a driver gap-button press.
+  if (
+    prev_distance_val not in BYD_VALID_DISTANCE_VALUES or
+    distance_val not in BYD_VALID_DISTANCE_VALUES or
+    prev_distance_val == distance_val or notify == BYD_ACC_NOTIFY_DISENGAGE
+  ):
+    return []
+  return create_button_events(1, 0, {1: ButtonType.gapAdjustCruise}) + \
+         create_button_events(0, 1, {1: ButtonType.gapAdjustCruise})
+
 
 class CarState(CarStateBase):
   def __init__(self, CP):
@@ -42,6 +78,7 @@ class CarState(CarStateBase):
     self.lkas_rdy_btn = False
     self.op_long = True
     self.distance_val = 1
+    self.params = Params() if CP.carFingerprint == CAR.BYD_SEAL6 else None
     self.cruise_standstill = False
     self.standstill_wait = False
     self.sng_pcm_idle = None
@@ -148,9 +185,12 @@ class CarState(CarStateBase):
 
     prev_distance_val = self.distance_val
     self.distance_val = int(parser_alt.vl["ACC_HUD_ADAS"]["SET_DISTANCE"]) if self.op_long or self.is_sealion8_dmi else 1
-    if self.distance_val != prev_distance_val:
-      ret.buttonEvents = create_button_events(1, 0, {1: ButtonType.gapAdjustCruise}) + \
-                         create_button_events(0, 1, {1: ButtonType.gapAdjustCruise})
+    if self.op_long or self.is_sealion8_dmi:
+      notify = int(parser_alt.vl["ACC_HUD_ADAS"]["NOTIFY"])
+      if self.CP.carFingerprint == CAR.BYD_SEAL6:
+        update_byd_distance_personality(self.params, prev_distance_val, self.distance_val, notify)
+      else:
+        ret.buttonEvents = create_gap_adjust_events(prev_distance_val, self.distance_val, notify)
 
     if (cp.vl["PCM_BUTTONS"]["SET_BTN"] != 0 or cp.vl["PCM_BUTTONS"]["RES_BTN"] != 0) and not ret.brakePressed:
       self.is_cruise_latch = True
