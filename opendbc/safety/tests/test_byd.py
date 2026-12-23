@@ -207,7 +207,7 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
         self.assertTrue(self._tx(self._angle_cmd_msg(0, True)))
 
 
-class TestBydSeal6PedalGasSafety(common.SafetyTestBase):
+class TestBydCamLkaPedalGasSafety(common.SafetyTestBase):
   DBC = "byd_general_pt"
   SAFETY_MODEL = CarParams.SafetyModel.byd
   SAFETY_PARAM = 7
@@ -251,13 +251,24 @@ class TestBydSeal6PedalGasSafety(common.SafetyTestBase):
     self._rx(self._drive_state_msg(brake=True))
     self.assertFalse(self.safety.get_controls_allowed())
 
-  def test_param3_keeps_existing_drive_state_gas_behavior(self):
-    self.safety.set_safety_hooks(self.SAFETY_MODEL, 3)
-    self.safety.init_tests()
-    self.safety.set_controls_allowed(True)
-    self._rx(self._drive_state_msg(raw_throttle=5))
-    self._rx(self._pedal_msg(gas=0.0))
-    self.assertFalse(self._tx(self._acc_cmd_msg(accel=1)))
+  def test_cam_lka_longitudinal_params_use_physical_pedal_gas(self):
+    for param in (1, 3, 7):
+      with self.subTest(param=param, case="actuator_throttle"):
+        self.safety.set_safety_hooks(self.SAFETY_MODEL, param)
+        self.safety.init_tests()
+        self.safety.set_controls_allowed(True)
+        self._rx(self._drive_state_msg(raw_throttle=5))
+        self._rx(self._pedal_msg(gas=0.0))
+        self.assertTrue(self._tx(self._acc_cmd_msg(accel=1)))
+
+      with self.subTest(param=param, case="physical_gas"):
+        self.safety.set_safety_hooks(self.SAFETY_MODEL, param)
+        self.safety.init_tests()
+        self.safety.set_controls_allowed(True)
+        self._rx(self._drive_state_msg(raw_throttle=0))
+        self._rx(self._pedal_msg(gas=0.01))
+        self.assertFalse(self._tx(self._acc_cmd_msg(accel=1)))
+        self.assertTrue(self._tx(self._acc_cmd_msg(accel=0)))
 
 
 if __name__ == "__main__":

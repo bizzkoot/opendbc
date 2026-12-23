@@ -22,13 +22,13 @@ static void byd_rx_hook(const CANPacket_t *msg) {
       update_sample(&safety.angle_meas, angle_meas_new);
     }
 
-    // Seal 6 uses PEDAL (834) for driver accelerator input. DRIVE_STATE.RAW_THROTTLE
-    // can include actuator throttle, so it must not suppress openpilot ACC_CMD.
-    if (safety.byd_seal6_pedal_gas && (addr == 834)) {
+    // Kommu OP-long camera-LKA models use PEDAL (834) for driver accelerator input.
+    // DRIVE_STATE.RAW_THROTTLE can include actuator throttle, so it must not suppress ACC_CMD.
+    if (safety.byd_pedal_gas && (addr == 834)) {
       safety.gas_pressed = msg->data[0] > 0U;  // PEDAL.GAS_PEDAL, 0.01 units
     }
     if (addr == 578) {
-      if (!safety.byd_seal6_pedal_gas) {
+      if (!safety.byd_pedal_gas) {
         safety.gas_pressed = ((msg->data[3] & 0x7FU) > 0U);  // DRIVE_STATE.RAW_THROTTLE
       }
       safety.brake_pressed = ((msg->data[4] >> 5U) & 1U) != 0U;  // DRIVE_STATE.BRAKE_PRESSED
@@ -221,7 +221,7 @@ static safety_config byd_init(uint16_t param) {
   safety.byd_relax_controls = false;
   safety.byd_stock_long = false;
   safety.byd_sealion8_dmi = false;
-  safety.byd_seal6_pedal_gas = false;
+  safety.byd_pedal_gas = false;
   safety.byd_cruise_engaged = false;
 
   safety_config cfg;
@@ -262,6 +262,7 @@ static safety_config byd_init(uint16_t param) {
   cfg = BUILD_SAFETY_CFG(byd_rx_checks, BYD_TX_MSGS_NO_TORQUE_SPOOF);
   if (param == 1U) {
     safety.byd_steering_torque_spoof = true;
+    safety.byd_pedal_gas = true;
     cfg = BUILD_SAFETY_CFG(byd_rx_checks, BYD_TX_MSGS);
   } else if (param == 2U) {
     // Seal / Sealion 7 / Shark: KA2 intercept leaves camera ACC HUD and ACC_CMD on bus 2.
@@ -283,7 +284,7 @@ static safety_config byd_init(uint16_t param) {
   } else if ((param == 3U) || (param == 7U)) {
     safety.byd_alt_engage = true;
     safety.byd_steering_torque_spoof = true;
-    safety.byd_seal6_pedal_gas = (param == 7U);
+    safety.byd_pedal_gas = true;
     cfg = BUILD_SAFETY_CFG(byd_rx_checks, BYD_TX_MSGS);
   } else if (param == 5U) {
     safety.byd_alt_engage = true;

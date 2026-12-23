@@ -78,6 +78,9 @@ class TestProtonSafety(unittest.TestCase):
     data[2] = data2 & 0xFF
     return libsafety_py.make_CANPacket(132, 0, bytes(data))
 
+  def _parking_brake(self, pressed: bool):
+    return self.packer.make_can_msg_safety("PARKING_BRAKE", 0, {"BRAKE_PRESSED": pressed})
+
   def test_rx_gas_pressed(self):
     self._rx(self._gas_pedal(0))
     self._rx(self._gas_pedal(10))
@@ -89,6 +92,14 @@ class TestProtonSafety(unittest.TestCase):
     self._rx(self._acc_buttons(res=True))
     self.assertTrue(self.safety.get_controls_allowed())
     self._rx(self._acc_buttons(cancel=True))
+    self.assertFalse(self.safety.get_controls_allowed())
+
+  def test_brake_pressed_disengages_controls(self):
+    self.safety.set_controls_allowed(True)
+    self.assertTrue(self._rx(self._parking_brake(True)))
+    self.assertFalse(self.safety.get_controls_allowed())
+    self.assertTrue(self.safety.get_brake_pressed_prev())
+    self._rx(self._parking_brake(False))
     self.assertFalse(self.safety.get_controls_allowed())
 
   def test_pcm_cruise_engagement(self):

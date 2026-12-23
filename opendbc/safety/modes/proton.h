@@ -74,6 +74,9 @@ static void proton_rx_hook(const CANPacket_t *msg) {
   if ((bus == 0) && (addr == (int)PROTON_GAS_PEDAL)) {
     safety.gas_pressed = (msg->data[2] > 0U);
   }
+  if ((bus == 0) && (addr == (int)PROTON_PARKING_BRAKE)) {
+    safety.brake_pressed = GET_BIT(msg, 1U);  // PARKING_BRAKE.BRAKE_PRESSED
+  }
 
   safety.vehicle_moving = true;
 
