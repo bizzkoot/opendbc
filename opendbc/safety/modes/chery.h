@@ -126,31 +126,34 @@ static bool chery_cam_torque_spoof_active(void) {
   return safety.controls_allowed || safety.chery_vehicle_stopped;
 }
 
+#define CHERY_RX_LINE(addr, bus, len, freq) \
+  {.msg = {{(addr), (bus), (len), (freq), .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}}
+
 static safety_config chery_init(uint16_t param) {
   static const RxCheck chery_rx_checks_j7[] = {
-    {.msg = {{CHERY_HUD, 2U, 8U, 20U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{CHERY_WHEELSPEED_2, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+    CHERY_RX_LINE(CHERY_HUD, 2U, 8U, 20U),
+    CHERY_RX_LINE(CHERY_WHEELSPEED_2, 0U, 8U, 50U),
   };
   static const RxCheck chery_rx_checks_omoda[] = {
-    {.msg = {{CHERY_HUD, 0U, 8U, 20U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{CHERY_WHEELSPEED_2, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{CHERY_WHEELSPEED_1, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{CHERY_EPS, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{CHERY_GAS, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{CHERY_OMODA_BRAKE, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+    CHERY_RX_LINE(CHERY_HUD, 0U, 8U, 20U),
+    CHERY_RX_LINE(CHERY_WHEELSPEED_2, 0U, 8U, 50U),
+    CHERY_RX_LINE(CHERY_WHEELSPEED_1, 0U, 8U, 50U),
+    CHERY_RX_LINE(CHERY_EPS, 0U, 8U, 50U),
+    CHERY_RX_LINE(CHERY_GAS, 0U, 8U, 50U),
+    CHERY_RX_LINE(CHERY_OMODA_BRAKE, 0U, 8U, 50U),
   };
   static const RxCheck chery_rx_checks_icaur[] = {
-    {.msg = {{CHERY_HUD, 2U, 8U, 20U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{CHERY_ICAUR_WHEELSPEED_A, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+    CHERY_RX_LINE(CHERY_HUD, 2U, 8U, 20U),
+    CHERY_RX_LINE(CHERY_ICAUR_WHEELSPEED_A, 0U, 8U, 50U),
   };
   static const RxCheck chery_rx_checks_tiggo22[] = {
     // LKA_STATUS on PT gates safety.controls_allowed (must be in rx_checks or rx_hook never runs).
-    {.msg = {{CHERY_LKA_STATUS, 0U, 8U, 20U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{CHERY_TIGGO22_METER, 0U, 8U, 20U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{CHERY_WHEELSPEED_2, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{CHERY_WHEELSPEED_1, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{CHERY_GAS, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{CHERY_OMODA_BRAKE, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+    CHERY_RX_LINE(CHERY_LKA_STATUS, 0U, 8U, 20U),
+    CHERY_RX_LINE(CHERY_TIGGO22_METER, 0U, 8U, 20U),
+    CHERY_RX_LINE(CHERY_WHEELSPEED_2, 0U, 8U, 50U),
+    CHERY_RX_LINE(CHERY_WHEELSPEED_1, 0U, 8U, 50U),
+    CHERY_RX_LINE(CHERY_GAS, 0U, 8U, 50U),
+    CHERY_RX_LINE(CHERY_OMODA_BRAKE, 0U, 8U, 50U),
   };
   static const CanMsg CHERY_TX_MSGS[] = {
     {CHERY_LANE_KEEP, 0, 8, .check_relay = false},

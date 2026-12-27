@@ -1,8 +1,7 @@
-from collections import defaultdict
 from dataclasses import dataclass, field
-from enum import Enum, IntEnum, IntFlag
+from enum import IntEnum, IntFlag
 
-from opendbc.car import ACCELERATION_DUE_TO_GRAVITY, Bus, CarSpecs, DbcDict, PlatformConfig, Platforms
+from opendbc.car import ACCELERATION_DUE_TO_GRAVITY, Bus, CarSpecs, PlatformConfig, Platforms
 from opendbc.car.lateral import AngleSteeringLimitsVM, ISO_LATERAL_ACCEL
 from opendbc.car.docs_definitions import CarDocs, CarHarness, CarParts, SupportType
 from opendbc.car.fw_query_definitions import FwQueryConfig
@@ -55,11 +54,6 @@ class BydFlags(IntFlag):
   ACC_ON_ESC = 2
 
 
-class BydACCMode(Enum):
-  STOCK_ACC = "stock_acc"
-  OPENPILOT_LONGITUDINAL = "openpilot_longitudinal"
-
-
 class MpcLkaCarControllerParams:
   """Legacy Song Plus MPC controller limits; available only as a dormant candidate."""
 
@@ -89,13 +83,13 @@ class CAR(Platforms):
   BYD_ATTO_3 = BydPlatformConfig(
     [BydCarDocs("BYD Atto 3 2022-25")],
     CarSpecs(wheelbase=2.72, steerRatio=16.0),
-    {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd"},
+    {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
   )
 
   BYD_M6 = BydPlatformConfig(
     [CarDocs("BYD M6 2024-26", "All", support_type=SupportType.REVIEW)],
     CarSpecs(wheelbase=2.80, steerRatio=16.0),
-    {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd"},
+    {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
   )
   BYD_SONG_PLUS_DMI_21 = BydPlatformConfig(
     [CarDocs("BYD Song Plus DMI 2021", "All", support_type=SupportType.REVIEW)],
@@ -105,22 +99,22 @@ class CAR(Platforms):
   BYD_SEAL = BydPlatformConfig(
     [CarDocs("BYD Seal 2024-26", "All", support_type=SupportType.REVIEW)],
     CarSpecs(wheelbase=2.92, steerRatio=16.0),
-    {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd"},
+    {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
   )
   BYD_SEALION7 = BydPlatformConfig(
     [CarDocs("BYD Sealion 7 2024-26", "All", support_type=SupportType.REVIEW)],
     CarSpecs(wheelbase=2.93, steerRatio=16.0),
-    {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd"},
+    {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
   )
   BYD_SEAL6 = BydPlatformConfig(
     [CarDocs("BYD Seal 6 2025-26", "All", support_type=SupportType.REVIEW)],
     CarSpecs(wheelbase=2.79, steerRatio=17.0),
-    {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_seal6_fd"},
+    {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_seal6_fd_generated"},
   )
   BYD_SHARK = BydPlatformConfig(
     [CarDocs("BYD Shark 2024-26", "All", support_type=SupportType.REVIEW)],
     CarSpecs(wheelbase=3.26, steerRatio=16.0),
-    {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd"},
+    {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
   )
   # Camera-branch Sealion 8 DM-i is diagnostic-only until control is validated.
   BYD_SEALION8_DMI = BydPlatformConfig(
@@ -140,34 +134,14 @@ DBC = CAR.create_dbc_map()
 HUD_MULTIPLIER = 1.12
 BYD_SEALION8_DMI_SAFETY_PARAM = 6
 BYD_SEAL6_SAFETY_PARAM = 7
-BYD_ACC_MODES = {
-  CAR.BYD_ATTO_3: BydACCMode.OPENPILOT_LONGITUDINAL,
-  CAR.BYD_M6: BydACCMode.OPENPILOT_LONGITUDINAL,
-  CAR.BYD_SONG_PLUS_DMI_21: BydACCMode.STOCK_ACC,
-  CAR.BYD_SEAL: BydACCMode.STOCK_ACC,
-  CAR.BYD_SEALION7: BydACCMode.STOCK_ACC,
-  CAR.BYD_SEAL6: BydACCMode.OPENPILOT_LONGITUDINAL,
-  CAR.BYD_SHARK: BydACCMode.STOCK_ACC,
-}
-BYD_OP_LONG_PLATFORMS = tuple(car for car, mode in BYD_ACC_MODES.items() if mode is BydACCMode.OPENPILOT_LONGITUDINAL)
-PLATFORM_MPC_LKA = (CAR.BYD_SONG_PLUS_DMI_21,)
-BYD_ATTO_STYLE_PLATFORMS = (CAR.BYD_ATTO_3, CAR.BYD_M6, CAR.BYD_SEAL6)
-PLATFORM_CAM_LKA = (
-  CAR.BYD_ATTO_3, CAR.BYD_M6, CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SEAL6, CAR.BYD_SHARK,
-)
-# After KA2 intercept, camera ACC HUD/CMD stay on bus 2. Sealion 8 keeps ACC on the PT bus.
+# Openpilot longitudinal uses these platform-specific acceleration multipliers.
+ACCEL_MULT = {CAR.BYD_ATTO_3: 26, CAR.BYD_M6: 26, CAR.BYD_SEAL6: 23}
+BYD_OP_LONG_PLATFORMS = tuple(ACCEL_MULT)
+BYD_ATTO_STYLE_PLATFORMS = BYD_OP_LONG_PLATFORMS
+# Sealion 8 keeps ACC on the PT bus; the other camera LKA ports read it on bus 2.
 BYD_CAM_BUS_ACC_PLATFORMS = BYD_OP_LONG_PLATFORMS + (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SHARK)
-ACCEL_MULT = defaultdict(
-  lambda: 1,
-  {
-    CAR.BYD_ATTO_3: 26,
-    CAR.BYD_M6: 26,
-    CAR.BYD_SEAL: 1,
-    CAR.BYD_SEALION7: 1,
-    CAR.BYD_SEAL6: 23,
-    CAR.BYD_SHARK: 1,
-  },
-)
+PLATFORM_CAM_LKA = BYD_CAM_BUS_ACC_PLATFORMS
+PLATFORM_MPC_LKA = (CAR.BYD_SONG_PLUS_DMI_21,)
 
 try:
   from openpilot.common.params import Params

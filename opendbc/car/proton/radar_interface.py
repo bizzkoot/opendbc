@@ -94,7 +94,7 @@ def _fusion_vrel_highway(can_v: float, can_hist: list[float], drel_v: float) -> 
 def _fusion_vrel_creep(can_v: float, can_hist: list[float], drel_v: float, drel_hist: list[float]) -> bool:
   if not _can_vrel_stable(can_hist) or abs(can_v) >= VREL_PUBLISH_MIN or math.isnan(drel_v):
     return False
-  if (span := _drel_span(drel_hist)) <= VREL_CREEP_DREL_SPAN_MIN or abs(drel_v) < VREL_CREEP_MOTION_MIN:
+  if _drel_span(drel_hist) <= VREL_CREEP_DREL_SPAN_MIN or abs(drel_v) < VREL_CREEP_MOTION_MIN:
     return False
   return abs(can_v) < VREL_CREEP_CAN_FALLBACK or abs(can_v - drel_v) <= VREL_CREEP_AGREE_MAX
 
@@ -126,10 +126,8 @@ class RadarInterface(RadarInterfaceBase):
 
   def __init__(self, CP):
     super().__init__(CP)
-    self.radar_off_can = CP.radarUnavailable
     self.rcp = None if CP.radarUnavailable else _create_radar_can_parser(CP)
     self.trigger_msg = RADAR_B_LAST
-    self.updated_messages: set[int] = set()
     self.valid_cnt = {s: 0 for s in range(RADAR_SLOT_COUNT)}
     self.miss_cnt = {s: 0 for s in range(RADAR_SLOT_COUNT)}
     self.prev_drel: dict[int, float] = {}
@@ -146,10 +144,7 @@ class RadarInterface(RadarInterfaceBase):
     self.pts.pop(slot, None)
 
   def update(self, can_packets):
-    if self.radar_off_can or self.rcp is None:
-      return super().update(None)
-
-    if can_packets:
+    if self.rcp is not None and can_packets:
       packets = can_packets if isinstance(can_packets[0], (list, tuple)) else [can_packets]
       for _, frames in packets:
         for address, dat, src in frames:
@@ -159,32 +154,25 @@ class RadarInterface(RadarInterfaceBase):
           ):
             self.raw_frames[address] = bytes(dat)
 
-    self.updated_messages.update(self.rcp.update(can_packets))
-    if self.trigger_msg not in self.updated_messages:
-      return None
+    return super().update(can_packets)
 
+  def _update(self, rcp, _updated_messages):
     self.wake_cycles = min(self.wake_cycles + 1, RADAR_WAKE_CYCLES) if _has_live_radar_bus(self.raw_frames) else 0
-    if self.wake_cycles < RADAR_WAKE_CYCLES:
-      self.updated_messages.clear()
-      self.raw_frames.clear()
-      return None
-
-    rr = self._update(self.updated_messages)
-    self.updated_messages.clear()
+    rr = self._decode_tracks(rcp) if self.wake_cycles >= RADAR_WAKE_CYCLES else None
     self.raw_frames.clear()
     return rr
 
-  def _update(self, updated_messages):
+  def _decode_tracks(self, rcp):
     ret = structs.RadarData()
-    if not self.rcp.can_valid:
+    if not rcp.can_valid:
       ret.errors.canError = True
 
     for slot in range(RADAR_SLOT_COUNT):
       a_addr, b_addr = RADAR_A_START + slot, RADAR_B_START + slot
       a_raw = self.raw_frames.get(a_addr)
       b_raw = self.raw_frames.get(b_addr)
-      a_msg = self.rcp.vl.get(a_addr)
-      b_msg = self.rcp.vl.get(b_addr)
+      a_msg = rcp.vl.get(a_addr)
+      b_msg = rcp.vl.get(b_addr)
 
       if None in (a_raw, b_raw, a_msg, b_msg) or _looks_invalid_a(a_raw) or _looks_invalid_b(b_raw):
         self._mark_invalid(slot)

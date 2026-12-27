@@ -54,10 +54,7 @@ non_tested_cars = [
   BYD.BYD_SHARK,
   DNGA.PERODUA_ATIVA,
   DNGA.TOYOTA_VIOS,
-<<<<<<< HEAD
   GEELY.GEELY_GALAXY_E5,
-=======
->>>>>>> b906e914... Point X90, Omoda, and Tiggo CarTestRoutes at verified fleet rlogs.
   PROTON.PROTON_X70,  # no fleet rlog passes test_models CAN gate (>5000 frames) as of 2026-12-27
   CHERY.CHERY_JAECOO_J7_PHEV,
   CHERY.CHERY_JAECOO_J7_PETROL,

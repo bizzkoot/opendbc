@@ -5,13 +5,12 @@ from opendbc.car.chery.carcontroller import CarController
 from opendbc.car.chery.carstate import CarState
 from opendbc.car.chery.values import (
   CAR,
+  HUD_OVERRIDE_DISABLED,
+  TIGGO_PLATFORMS,
+  TORQUE_SPOOF_DISABLED,
   CHERY_ICAUR_SAFETY_PARAM,
   CHERY_OMODA_NO_TORQUE_SPOOF_PARAM,
   CHERY_OMODA_SAFETY_PARAM,
-  ICAUR_DISABLE_TORQUE_SPOOF,
-  OMODA_DISABLE_TORQUE_SPOOF,
-  TIGGO_DISABLE_TORQUE_SPOOF,
-  TIGGO_DISABLE_HUD_OVERRIDE,
   TIGGO_DISABLE_STOP_AND_GO,
   CHERY_NATIVE_HUD_FWD_PARAM,
   CHERY_TIGGO22_SAFETY_PARAM,
@@ -40,13 +39,7 @@ class CarInterface(CarInterfaceBase):
     ret.radarUnavailable = True
     if candidate == CAR.CHERY_OMODA_5:
       ret.safetyConfigs[0].safetyParam = CHERY_OMODA_SAFETY_PARAM
-      if OMODA_DISABLE_TORQUE_SPOOF:
-        ret.safetyConfigs[0].safetyParam |= CHERY_OMODA_NO_TORQUE_SPOOF_PARAM
     elif candidate == CAR.CHERY_TIGGO_8_PRO_2025:
-      if TIGGO_DISABLE_TORQUE_SPOOF:
-        ret.safetyConfigs[0].safetyParam |= CHERY_OMODA_NO_TORQUE_SPOOF_PARAM
-      if TIGGO_DISABLE_HUD_OVERRIDE:
-        ret.safetyConfigs[0].safetyParam |= CHERY_NATIVE_HUD_FWD_PARAM
       if TIGGO_DISABLE_STOP_AND_GO:
         ret.autoResumeSng = False
     elif candidate == CAR.CHERY_TIGGO_8_PRO_2022_2024:
@@ -57,17 +50,15 @@ class CarInterface(CarInterfaceBase):
       ret.lateralTuning.pid.kpBP, ret.lateralTuning.pid.kpV = TIGGO22_PID_KP_BP, TIGGO22_PID_KP_V
       ret.lateralTuning.pid.kiBP, ret.lateralTuning.pid.kiV = [[0.], [0.02]]
       ret.lateralTuning.pid.kf = TIGGO22_PID_KF
-      if TIGGO_DISABLE_TORQUE_SPOOF:
-        ret.safetyConfigs[0].safetyParam |= CHERY_OMODA_NO_TORQUE_SPOOF_PARAM
-      if TIGGO_DISABLE_HUD_OVERRIDE:
-        ret.safetyConfigs[0].safetyParam |= CHERY_NATIVE_HUD_FWD_PARAM
       ret.safetyConfigs[0].safetyParam |= CHERY_TIGGO22_SAFETY_PARAM
       ret.autoResumeSng = False
     elif candidate == CAR.CHERY_ICAUR_03:
       ret.safetyConfigs[0].safetyParam = CHERY_ICAUR_SAFETY_PARAM
-      if ICAUR_DISABLE_TORQUE_SPOOF:
-        ret.safetyConfigs[0].safetyParam |= CHERY_OMODA_NO_TORQUE_SPOOF_PARAM
       # GPS origin-fit on 2026-07-13--04-13-59: 13-bit DBC raw (scale 1) × ~0.01756 ≈ gpsLocation.speed
       # (supersedes 8-bit×0.55; 0.55/32=0.0171875 was a close prior guess).
       ret.wheelSpeedFactor = 0.01756
+    if TORQUE_SPOOF_DISABLED.get(candidate, False):
+      ret.safetyConfigs[0].safetyParam |= CHERY_OMODA_NO_TORQUE_SPOOF_PARAM
+    if candidate in TIGGO_PLATFORMS and HUD_OVERRIDE_DISABLED[candidate]:
+      ret.safetyConfigs[0].safetyParam |= CHERY_NATIVE_HUD_FWD_PARAM
     return ret

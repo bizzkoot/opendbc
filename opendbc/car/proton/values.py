@@ -76,7 +76,7 @@ class CAR(Platforms):
       )
     ],
     CarSpecs(wheelbase=2.6, steerRatio=15.0, centerToFrontRatio=0.44, tireStiffnessFactor=0.7933),
-    dbc_dict=dbc_dict("proton_general_pt", "proton_radar"),
+    dbc_dict=dbc_dict("proton_general_pt", "proton_radar_generated"),
   )
   PROTON_X70 = ProtonPlatformConfig(
     [

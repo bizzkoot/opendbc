@@ -137,9 +137,7 @@ class RadarInterface(RadarInterfaceBase):
     self.radar_slot_count = self.radar_msg_count * (SEAL6_RECORDS_PER_MESSAGE if self.seal6_radar else 1)
     radar_start = SEAL6_RADAR_START_ADDR if self.seal6_radar else RADAR_START_ADDR
 
-    self.updated_messages: set[int] = set()
     self.trigger_msg = radar_start + self.radar_msg_count - 1
-    self.track_id = 0
     self.slot_track_id: dict[int, int] = {}
     self.valid_cnt = {i: 0 for i in range(self.radar_slot_count)}
     self.miss_cnt = {i: 0 for i in range(self.radar_slot_count)}

@@ -291,39 +291,30 @@ static void byd_reset_param_flags(void) {
   safety.byd_cruise_engaged = false;
 }
 
+#define BYD_TX_STEER {0x1E2, 0, 8, .check_relay = true}
+#define BYD_TX_LKAS {0x316, 0, 8, .check_relay = true}
+#define BYD_TX_ACC {0x32E, 0, 8, .check_relay = false}
+#define BYD_TX_PT_BUTTONS {0x3B0, 0, 8, .check_relay = false}
+#define BYD_TX_CAM_BUTTONS {0x3B0, 2, 8, .check_relay = false}
+#define BYD_TX_CAM_TORQUE {0x1FC, 2, 8, .check_relay = false}
+
 static safety_config byd_init(uint16_t param) {
   byd_reset_param_flags();
 
   static const CanMsg BYD_TX_MSGS[] = {
-    {0x1E2, 0, 8, .check_relay = true},
-    {0x316, 0, 8, .check_relay = true},
-    {0x32E, 0, 8, .check_relay = false},
-    {0x3B0, 0, 8, .check_relay = false},
-    {0x3B0, 2, 8, .check_relay = false},
-    {0x1FC, 2, 8, .check_relay = false},
+    BYD_TX_STEER, BYD_TX_LKAS, BYD_TX_ACC, BYD_TX_PT_BUTTONS, BYD_TX_CAM_BUTTONS, BYD_TX_CAM_TORQUE,
   };
   static const CanMsg BYD_TX_MSGS_NO_TORQUE_SPOOF[] = {
-    {0x1E2, 0, 8, .check_relay = true},
-    {0x316, 0, 8, .check_relay = true},
-    {0x32E, 0, 8, .check_relay = false},
-    {0x3B0, 0, 8, .check_relay = false},
+    BYD_TX_STEER, BYD_TX_LKAS, BYD_TX_ACC, BYD_TX_PT_BUTTONS,
   };
   static const CanMsg BYD_TX_MSGS_STOCK_LONG[] = {
-    {0x1E2, 0, 8, .check_relay = true},
-    {0x316, 0, 8, .check_relay = true},
-    {0x3B0, 0, 8, .check_relay = false},
-    {0x3B0, 2, 8, .check_relay = false},
-    {0x1FC, 2, 8, .check_relay = false},
+    BYD_TX_STEER, BYD_TX_LKAS, BYD_TX_PT_BUTTONS, BYD_TX_CAM_BUTTONS, BYD_TX_CAM_TORQUE,
   };
   static const CanMsg BYD_TX_MSGS_SEALION8_DMI[] = {
-    {0x1E2, 0, 8, .check_relay = true},
-    {0x316, 0, 8, .check_relay = true},
-    {0x32E, 0, 8, .check_relay = false},
-    {0x3B0, 0, 8, .check_relay = false},
-    {0x1FC, 2, 8, .check_relay = false},
+    BYD_TX_STEER, BYD_TX_LKAS, BYD_TX_ACC, BYD_TX_PT_BUTTONS, BYD_TX_CAM_TORQUE,
   };
   static const CanMsg BYD_MPC_LKA_TX_MSGS[] = {
-    {0x316, 0, 8, .check_relay = true},
+    BYD_TX_LKAS,
     {0x318, 2, 8, .check_relay = false},
   };
 

@@ -54,7 +54,7 @@ class CarController(CarControllerBase):
     self.last_apply_angle = 0
     self.prev_steer_req = False
     self.VM = VehicleModel(get_safety_CP())
-    self.accel_mult = ACCEL_MULT[CP.carFingerprint]
+    self.accel_mult = ACCEL_MULT.get(CP.carFingerprint, 1)
     self.lka_cooldown = 0
     self.prev_press = False
     self.prev_res_press = False

@@ -13,6 +13,8 @@ class TestCherySafety(unittest.TestCase):
   # LANE_KEEP, TIGGO22_LK(0), LKAS_INFO(0), LKAS_INFO(2), HUD, STEER_STATUS(0), EPS(2), PCM(0), PCM(2).
   TX_MSGS = [[0x345, 0], [0x220, 0], [0x394, 0], [0x394, 2], [0x387, 0], [0x307, 0], [0x1D3, 2], [0x360, 0], [0x360, 2]]
   SAFETY_PARAM = 0
+  CAM_BLOCKED = (0x345, 0x394, 0x387)
+  CAM_FORWARDED = (0x3A5,)
 
   def setUp(self):
     self.safety = libsafety_py.libsafety
@@ -133,12 +135,10 @@ class TestCherySafety(unittest.TestCase):
     self.assertTrue(self._tx(msg))
 
   def test_fwd_blocks_camera_lane_keep(self):
-    # Camera bus -> PT bus blocks: LANE_KEEP, LKAS_INFO, HUD.
-    for addr in (0x345, 0x394, 0x387):
-      self.assertEqual(-1, self.safety.safety_fwd_hook(2, addr),
-                       msg=f"fwd not blocked for cam addr 0x{addr:x}")
-    # LKA_STATUS (0x3a5) must be forwarded so the cluster gets LKA-engaged status.
-    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x3A5))
+    for expected, addresses in ((-1, self.CAM_BLOCKED), (0, self.CAM_FORWARDED)):
+      for addr in addresses:
+        with self.subTest(addr=hex(addr)):
+          self.assertEqual(expected, self.safety.safety_fwd_hook(2, addr))
     # PT bus -> cam bus passthrough (destination bus 2) for an addr we don't TX-whitelist.
     self.assertEqual(2, self.safety.safety_fwd_hook(0, 0x999))
 
@@ -199,12 +199,8 @@ class TestCheryTiggoNoTorqueSpoofSafety(TestCherySafety):
 
   SAFETY_PARAM = 2 | 8  # NO_TORQUE_SPOOF | NATIVE_HUD_FWD
 
-  def test_fwd_blocks_camera_lane_keep(self):
-    self.assertEqual(-1, self.safety.safety_fwd_hook(2, 0x345))
-    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x394))
-    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x387),
-                     msg="Tiggo must forward cam HUD to PT (no HUD override)")
-    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x3A5))
+  CAM_BLOCKED = (0x345,)
+  CAM_FORWARDED = (0x394, 0x387, 0x3A5)
 
   def test_fwd_blocks_pt_torque_when_engaged(self):
     self._rx(self._wheel_speed(0.0, 0.0))
@@ -307,12 +303,8 @@ class TestCheryTiggo22Safety(TestCheryTiggoNoTorqueSpoofSafety):
 class TestCheryOmodaSafety(TestCherySafety):
   SAFETY_PARAM = 1
 
-  def test_fwd_blocks_camera_lane_keep(self):
-    self.assertEqual(-1, self.safety.safety_fwd_hook(2, 0x345))
-    self.assertEqual(-1, self.safety.safety_fwd_hook(2, 0x394))
-    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x387),
-                     msg="Omoda must forward cam HUD to PT (no HUD override)")
-    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x3A5))
+  CAM_BLOCKED = (0x345, 0x394)
+  CAM_FORWARDED = (0x387, 0x3A5)
 
   def test_controls_allowed_follows_hud_cruise_state(self):
     self.assertFalse(self.safety.get_controls_allowed())
@@ -329,12 +321,8 @@ class TestCheryOmodaSafety(TestCherySafety):
 class TestCheryOmodaNoTorqueSpoofSafety(TestCheryOmodaSafety):
   SAFETY_PARAM = 3
 
-  def test_fwd_blocks_camera_lane_keep(self):
-    self.assertEqual(-1, self.safety.safety_fwd_hook(2, 0x345))
-    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x394))
-    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x387),
-                     msg="Omoda must forward cam HUD to PT (no HUD override)")
-    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x3A5))
+  CAM_BLOCKED = (0x345,)
+  CAM_FORWARDED = (0x394, 0x387, 0x3A5)
 
   def test_fwd_blocks_pt_torque_when_engaged(self):
     self.test_fwd_allows_pt_torque_when_spoof_disabled()
@@ -372,14 +360,8 @@ class TestCheryIcaurSafety(TestCherySafety):
       },
     )
 
-  def test_fwd_blocks_camera_lane_keep(self):
-    # LANE_KEEP still blocked/replaced; HUD + LKAS_INFO (with torque spoof on in this
-    # test param) follow Jaecoo torque path for LKAS, but HUD must forward (Omoda-style).
-    self.assertEqual(-1, self.safety.safety_fwd_hook(2, 0x345))
-    self.assertEqual(-1, self.safety.safety_fwd_hook(2, 0x394))  # param 4: spoof enabled
-    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x387),
-                     msg="iCaur must forward cam HUD to PT (no HUD override)")
-    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x3A5))
+  CAM_BLOCKED = (0x345, 0x394)
+  CAM_FORWARDED = (0x387, 0x3A5)
 
   def test_fwd_blocks_pt_torque_when_engaged(self):
     # 13-bit raw: 960 ↔ former 8-bit byte0=30 (high 8 bits); must leave byte0 >= 15.
@@ -408,11 +390,8 @@ class TestCheryIcaurNoTorqueSpoofSafety(TestCheryIcaurSafety):
 
   SAFETY_PARAM = 4 | 2  # CHERY_ICAUR_SAFETY_PARAM | CHERY_OMODA_NO_TORQUE_SPOOF_PARAM
 
-  def test_fwd_blocks_camera_lane_keep(self):
-    self.assertEqual(-1, self.safety.safety_fwd_hook(2, 0x345))
-    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x394))
-    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x387))
-    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x3A5))
+  CAM_BLOCKED = (0x345,)
+  CAM_FORWARDED = (0x394, 0x387, 0x3A5)
 
   def test_fwd_blocks_pt_torque_when_engaged(self):
     self._rx(self._icaur_wheel_speed(0, 0))

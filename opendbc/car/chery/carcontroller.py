@@ -15,7 +15,7 @@ from opendbc.car.chery.values import (
   EPS_TAP_PERIOD_FRAMES,
   EPS_TAP_TORQUE,
   HUD_STEP,
-  ICAUR_DISABLE_TORQUE_SPOOF,
+  HUD_OVERRIDE_DISABLED,
   ICAUR_DRIVER_OVERRIDE_ENABLED,
   ICAUR_LKAS_CMD_DEADBAND_DEG,
   ICAUR_OVERRIDE_EXIT,
@@ -24,12 +24,8 @@ from opendbc.car.chery.values import (
   ICAUR_OVERRIDE_OPPOSING_TORQUE,
   LANE_KEEP_STEP,
   LKAS_INFO_STEP,
-  OMODA_DISABLE_HUD_OVERRIDE,
-  OMODA_DISABLE_TORQUE_SPOOF,
   OMODA_PCM_DISABLE_RES_CYCLE_S,
-  ICAUR_DISABLE_HUD_OVERRIDE,
-  TIGGO_DISABLE_TORQUE_SPOOF,
-  TIGGO_DISABLE_HUD_OVERRIDE,
+  TORQUE_SPOOF_DISABLED,
   Tiggo22SteerLimits,
   STEER_LOWPASS_ALPHA,
 )
@@ -37,8 +33,6 @@ from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.lateral import apply_driver_steer_torque_limits, apply_std_steer_angle_limits, lowpass_steer_cmd
 
 ButtonType = structs.CarState.ButtonEvent.Type
-
-_TIGGO_PLATFORMS = (CAR.CHERY_TIGGO_8_PRO_2025, CAR.CHERY_TIGGO_8_PRO_2022_2024)
 
 
 class CarController(CarControllerBase):
@@ -240,12 +234,7 @@ class CarController(CarControllerBase):
         self.autoresume_burst_idx += 1
 
   def _torque_spoof_disabled(self) -> bool:
-    fp = self.CP.carFingerprint
-    return (
-      (fp == CAR.CHERY_OMODA_5 and OMODA_DISABLE_TORQUE_SPOOF) or
-      (fp in _TIGGO_PLATFORMS and TIGGO_DISABLE_TORQUE_SPOOF) or
-      (fp == CAR.CHERY_ICAUR_03 and ICAUR_DISABLE_TORQUE_SPOOF)
-    )
+    return TORQUE_SPOOF_DISABLED.get(self.CP.carFingerprint, False)
 
   def _cam_torque_spoof_active(self, CS) -> bool:
     """Feed bus-2 torque spoofs while parked or while cruise is on.
@@ -327,11 +316,7 @@ class CarController(CarControllerBase):
           inject_on_cam=CS.out.cruiseState.enabled,
         ))
 
-    if self.frame % HUD_STEP == 0 and not (
-        (self.CP.carFingerprint == CAR.CHERY_OMODA_5 and OMODA_DISABLE_HUD_OVERRIDE) or
-        (self.CP.carFingerprint == CAR.CHERY_ICAUR_03 and ICAUR_DISABLE_HUD_OVERRIDE) or
-        (self.CP.carFingerprint in _TIGGO_PLATFORMS and TIGGO_DISABLE_HUD_OVERRIDE)
-    ):
+    if self.frame % HUD_STEP == 0 and not HUD_OVERRIDE_DISABLED.get(self.CP.carFingerprint, False):
       can_sends.append(cherycan.create_hud_override(self.packer, CS.cam_hud, self.hud_counter))
       self.hud_counter = (self.hud_counter + 1) % 16
 
