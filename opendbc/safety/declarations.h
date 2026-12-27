@@ -361,8 +361,6 @@ typedef struct {
   bool byd_sealion8_dmi;
   bool byd_pedal_gas;
   bool byd_cruise_engaged;
-  // Param 0 has Kommu behavior too, but no per-variant flag is set.
-  bool byd_kommu_mode;
 
   bool chery_vehicle_stopped;
   bool chery_tiggo22_acc_latched;
