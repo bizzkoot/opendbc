@@ -94,6 +94,13 @@ def rate_limit(new_value, last_value, dw_step, up_step):
   return float(np.clip(new_value, last_value + dw_step, last_value + up_step))
 
 
+def dbc_dict(pt: str, radar: str | None = None) -> DbcDict:
+  out: DbcDict = {Bus.pt: pt}
+  if radar is not None:
+    out[Bus.radar] = radar
+  return out
+
+
 def make_tester_present_msg(addr, bus, subaddr=None, suppress_response=False):
   dat = [0x02, uds.SERVICE_TYPE.TESTER_PRESENT]
   if subaddr is not None:

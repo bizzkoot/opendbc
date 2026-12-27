@@ -3,6 +3,7 @@ from typing import NamedTuple
 from opendbc.car.chrysler.values import CAR as CHRYSLER
 from opendbc.car.gm.values import CAR as GM
 from opendbc.car.ford.values import CAR as FORD
+from opendbc.car.geely.values import CAR as GEELY
 from opendbc.car.honda.values import CAR as HONDA
 from opendbc.car.hyundai.values import CAR as HYUNDAI
 from opendbc.car.nissan.values import CAR as NISSAN
@@ -16,8 +17,15 @@ from opendbc.car.values import Platform
 from opendbc.car.volkswagen.values import CAR as VOLKSWAGEN
 from opendbc.car.body.values import CAR as COMMA
 from opendbc.car.byd.values import CAR as BYD
+from opendbc.car.chery.values import CAR as CHERY
+from opendbc.car.dnga.values import CAR as DNGA
+from opendbc.car.proton.values import CAR as PROTON
 from opendbc.car.psa.values import CAR as PSA
 from opendbc.car.mg.values import CAR as MG
+from opendbc.car.perodua_qve.values import CAR as PERODUA_QVE
+
+# Golden Kommu routes: logs on supercomp under /home/kommu/data2/upload2/ci_route_replay/openpilotci/.
+_GOLDEN = "1baf4aff48821a90"
 
 # FIXME: add routes for these cars
 non_tested_cars = [
@@ -39,6 +47,20 @@ non_tested_cars = [
   # These are on the 2-bit DAS_steeringControlType firmware, which is dashcam only, need new routes
   TESLA.TESLA_MODEL_X,
 
+  # Kommu BYD / DNGA / Proton / Chery — no golden route yet (no rlog on upload)
+  BYD.BYD_SONG_PLUS_DMI_21,
+  BYD.BYD_SEAL,
+  BYD.BYD_SEALION8_DMI,
+  BYD.BYD_SHARK,
+  DNGA.PERODUA_ATIVA,
+  DNGA.TOYOTA_VIOS,
+  GEELY.GEELY_GALAXY_E5,
+  PROTON.PROTON_X70,  # no fleet rlog passes test_models CAN gate (>5000 frames) as of 2026-12-27
+  CHERY.CHERY_JAECOO_J7_PHEV,
+  CHERY.CHERY_JAECOO_J7_PETROL,
+  CHERY.CHERY_TIGGO_8_PRO_2025,
+  CHERY.CHERY_ICAUR_03,
+  PERODUA_QVE.PERODUA_QVE,
 ]
 
 
@@ -353,7 +375,18 @@ routes = [
 
   CarTestRoute("6a7075a4fdd765ee/0000004e--1f612006dd", PSA.PSA_PEUGEOT_208),
 
-  CarTestRoute("148fa33c79475c93/00000002--bb5e1aa449", BYD.BYD_ATTO_3),
+  CarTestRoute("f449c322f59e6943/2026-11-23--05-20-06", BYD.BYD_ATTO_3, segment=8),
+  CarTestRoute(f"{_GOLDEN}/2026-07-19--07-40-57", BYD.BYD_SEAL6),
+  CarTestRoute("cd94c0bb0c322d13/2026-11-23--00-52-25", BYD.BYD_M6, segment=39),
+  CarTestRoute("e562cd5e6e94bd77/2026-11-23--03-13-38", BYD.BYD_SEALION7, segment=11),
+
+  CarTestRoute(f"{_GOLDEN}/2026-05-22--10-14-39", DNGA.PERODUA_MYVI),
+  CarTestRoute(f"{_GOLDEN}/2026-11-23--09-03-25", DNGA.PERODUA_ALZA),
+  CarTestRoute("375fefb39d36c6c1/2026-11-23--08-17-28", PROTON.PROTON_X50, segment=47),
+  CarTestRoute("2e68344ebb644046/2026-11-20--03-45-11", PROTON.PROTON_S70, segment=22),
+  CarTestRoute("349e3057b454f45f/2026-11-23--08-56-23", PROTON.PROTON_X90, segment=13),
+  CarTestRoute("23d48fcf1fd7fcbb/2026-11-29--22-31-13", CHERY.CHERY_OMODA_5, segment=0),
+  CarTestRoute("ba4119b3458fd534/2026-11-20--03-37-26", CHERY.CHERY_TIGGO_8_PRO_2022_2024, segment=3),
 
   CarTestRoute("bc095dc92e101734/000000db--ee9fe46e57", RIVIAN.RIVIAN_R1),
   CarTestRoute("c70d59e4150956fc/0000006e--48bfbfda01", RIVIAN.RIVIAN_R1), # GEN2
