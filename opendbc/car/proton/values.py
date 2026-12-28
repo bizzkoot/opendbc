@@ -7,6 +7,12 @@ from opendbc.car.kommu_docs import KommuCarDocs
 
 HUD_MULTIPLIER = 1.025
 
+PROTON_DISTANCE_TO_PERSONALITY = {
+  1: 0,  # 1 bar: aggressive
+  2: 1,  # 2 bars: standard
+  3: 2,  # 3 bars: relaxed
+}
+
 
 @dataclass
 class ProtonPlatformConfig(PlatformConfig):

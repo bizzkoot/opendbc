@@ -57,6 +57,12 @@ STEER_RELATED_INTERVENTION_RAW_MIN = 36000
 # iCaur must not use this — 0xC4 STEERING_ANGLE is real road angle there.
 STEER_RELATED_INTERVENTION_DEG_MIN = 36000 * 0.06 - 1966
 
+
+# HUD FOLLOW_DISTANCE raw values to longitudinal personality (kommuai/opendbc master).
+FOLLOW_RAW_TO_PERSONALITY = {1: 0, 2: 0, 3: 1, 4: 2, 5: 2}
+# Tiggo 8 Pro 2022-24 meter DISTANCE_BAR: raw 2/0/1 means 1/2/3 bars.
+TIGGO_DISTANCE_BAR_TO_PERSONALITY = {2: 0, 0: 1, 1: 2}
+
 PT_PARSER_MSGS = [
   ("WHEELSPEED_1", 50), ("WHEELSPEED_2", 50), ("EPS", 100), ("GAS", 100),
   ("TRANSMISSION", 100), ("BRAKE_PEDAL", 50), ("STALK", 50), ("PCM_BUTTONS", 20),

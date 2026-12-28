@@ -4,7 +4,7 @@ from opendbc.can import CANDefine, CANParser, relax_message_integrity
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car import Bus, create_button_events
 from opendbc.car.interfaces import CarStateBase
-from opendbc.car.proton.values import DBC, HUD_MULTIPLIER, CANBUS, CAR
+from opendbc.car.proton.values import DBC, HUD_MULTIPLIER, CANBUS, CAR, PROTON_DISTANCE_TO_PERSONALITY
 from opendbc.car.proton.protoncan import proton_cruise_enabled
 from time import monotonic
 from enum import Enum, auto
@@ -20,6 +20,9 @@ except (ImportError, ModuleNotFoundError):
   class Params:
     def get_bool(self, _key):
       return False
+
+    def put(self, _key, _value):
+      pass
 
 ButtonType = structs.CarState.ButtonEvent.Type
 BLINKER_MIN = 2.25 # Minimum turn signal length in seconds
@@ -65,6 +68,8 @@ class CarState(CarStateBase):
     self.blinker_on_alc_speed = False
     self.blinker_start_time = 0
     self.distance_val = 1
+    self._gap_personality = None
+    self._params = Params() if CP.openpilotLongitudinalControl else None
     self.steering_torque_values = {}
 
   def set_cur_blinker(self, alc_below_min_speed, right_blinker):
@@ -184,6 +189,10 @@ class CarState(CarStateBase):
     self.res_btn_pressed = bool(cp.vl["ACC_BUTTONS"]["RES_BUTTON"])
     prev_distance_val = self.distance_val
     self.distance_val = int(cp_cam.vl["PCM_BUTTONS"]["SET_DISTANCE"])
+    gap_personality = PROTON_DISTANCE_TO_PERSONALITY.get(self.distance_val)
+    if self._params is not None and gap_personality is not None and gap_personality != self._gap_personality:
+      self._params.put("LongitudinalPersonality", gap_personality)
+      self._gap_personality = gap_personality
     if self.distance_val != prev_distance_val:
       ret.buttonEvents = create_button_events(1, 0, {1: ButtonType.gapAdjustCruise}) + \
                          create_button_events(0, 1, {1: ButtonType.gapAdjustCruise})

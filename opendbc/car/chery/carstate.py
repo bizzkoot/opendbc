@@ -30,7 +30,14 @@ from opendbc.car.chery.values import (
   TIGGO22_LK_PARSER_BYPASS,
   TIGGO22_LK_PARSER_MSGS,
   TIGGO22_PT_PARSER_MSGS,
+  FOLLOW_RAW_TO_PERSONALITY,
+  TIGGO_DISTANCE_BAR_TO_PERSONALITY,
 )
+
+try:
+  from openpilot.common.params import Params
+except (ImportError, ModuleNotFoundError):
+  Params = None
 
 ButtonType = structs.CarState.ButtonEvent.Type
 
@@ -65,6 +72,8 @@ class CarState(CarStateBase):
     self.cruise_state = 1  # HUD CRUISE_STATE: 3=ENABLE 2=READY 1=IDLE
     # Tiggo 2022-24: TIGGO_8_ACC_ENABLE (0x3A5) flickers low at standstill while ACC still holds.
     self.tiggo22_cruise_latched = False
+    self._gap_personality = None
+    self._params = Params() if Params is not None else None
 
   def update(self, can_parsers):
     cp, cam = can_parsers[Bus.pt], can_parsers[Bus.cam]
@@ -172,6 +181,7 @@ class CarState(CarStateBase):
       meter = cp.vl["TIGGO8PRO_2022_METER"]
       set_kph = float(meter["SET_SPEED"])
       distance_bar = int(meter["DISTANCE_BAR"])
+      gap_personality = TIGGO_DISTANCE_BAR_TO_PERSONALITY.get(distance_bar)
       acc_enable_raw = bool(cp.vl["LKA_STATUS"]["TIGGO_8_ACC_ENABLE"])
       acc_off_meter = distance_bar == 3  # raw 3 = ACC off on cluster
       pcm = cp.vl["PCM_BUTTONS"]
@@ -201,6 +211,12 @@ class CarState(CarStateBase):
       ret.stockFcw = bool(hud["PCW"])
       set_kph = float(hud["SET_SPEED"])
       self.cruise_state = int(hud["CRUISE_STATE"])
+      distance_raw = int(hud["FOLLOW_DISTANCE"])
+      gap_personality = FOLLOW_RAW_TO_PERSONALITY.get(distance_raw)
+
+    if self._params is not None and gap_personality is not None and gap_personality != self._gap_personality:
+      self._params.put("LongitudinalPersonality", gap_personality)
+      self._gap_personality = gap_personality
 
     ret.cruiseState.available = True
     if tiggo22:
