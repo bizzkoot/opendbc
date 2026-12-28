@@ -66,10 +66,13 @@ class TestBydDistancePersonality(unittest.TestCase):
 
         self.assertIn("ACC_HUD_ADAS", [state.name for state in selected_parser.message_states.values()])
 
-  def test_all_byd_carstate_paths_write_the_same_personality(self):
+  def test_direct_write_profiles_use_the_same_personality_mapping(self):
     expected = {1: 0, 2: 1, 3: 2, 4: 2}
 
+
     for car in CAR:
+      if car == CAR.BYD_SEAL6:
+        continue
       with self.subTest(car=car.name):
         pt = make_parser()
         cam = make_parser()
@@ -131,7 +134,7 @@ class TestBydDistancePersonality(unittest.TestCase):
     self.assertEqual([], params.writes)
 
   def test_cam_button_edges_survive_hud_clear_and_stale_feedback(self):
-    cp = SimpleNamespace(carFingerprint=CAR.BYD_SEAL6, wheelSpeedFactor=1)
+    cp = SimpleNamespace(carFingerprint=CAR.BYD_ATTO_3, wheelSpeedFactor=1)
     pt = make_parser()
     cam = make_parser()
     cs = CamLkaCarState(cp)
@@ -172,6 +175,28 @@ class TestBydDistancePersonality(unittest.TestCase):
     cs.update(parsers)
     self.assertEqual(2, cs.distance_val)
     self.assertEqual(("LongitudinalPersonality", 1), params.writes[-1])
+
+  def test_seal6_hud_gap_selects_an_absolute_personality(self):
+    cp = SimpleNamespace(carFingerprint=CAR.BYD_SEAL6, wheelSpeedFactor=1)
+    pt, cam = make_parser(), make_parser()
+    cs = CamLkaCarState(cp)
+    cs.params = params = RecordingParams()
+    parsers = {Bus.pt: pt, Bus.cam: cam}
+    hud = cam.vl["ACC_HUD_ADAS"]
+
+    self.assertEqual([], list(cs.update(parsers).buttonEvents))
+    for gap, personality in ((1, 0), (2, 1), (3, 2), (4, 2), (1, 0)):
+      hud["SET_DISTANCE"] = gap
+      self.assertEqual([], list(cs.update(parsers).buttonEvents))
+      self.assertEqual(("LongitudinalPersonality", personality), params.writes[-1])
+
+    hud["SET_DISTANCE"], hud["NOTIFY"] = 0, 2
+    cs.update(parsers)
+    hud["SET_DISTANCE"], hud["NOTIFY"] = 2, 2
+    cs.update(parsers)
+    hud["SET_DISTANCE"], hud["NOTIFY"] = 1, 0
+    cs.update(parsers)
+    self.assertEqual(5, len(params.writes))
 
   def test_song_plus_button_edges_use_the_shared_mapping(self):
     cp = SimpleNamespace(carFingerprint=CAR.BYD_SONG_PLUS_DMI_21, flags=BydFlags.ACC_ON_ESC, wheelSpeedFactor=1)

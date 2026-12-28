@@ -73,10 +73,10 @@ class CAR(Platforms):
 BRAKE_SCALE = defaultdict(
   lambda: 1.0,
   {
-    CAR.PERODUA_ALZA: 0.65,
-    CAR.PERODUA_ATIVA: 0.85,
-    CAR.PERODUA_MYVI: 0.9,
-    CAR.TOYOTA_VIOS: 0.68,
+    CAR.PERODUA_ALZA: 0.52,
+    CAR.PERODUA_ATIVA: 0.68,
+    CAR.PERODUA_MYVI: 0.66,
+    CAR.TOYOTA_VIOS: 0.54,
   },
 )
 

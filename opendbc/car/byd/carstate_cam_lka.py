@@ -148,21 +148,28 @@ class CarState(CarStateBase):
 
     hud_distance_val = int(parser_alt.vl["ACC_HUD_ADAS"]["SET_DISTANCE"])
     notify = int(parser_alt.vl["ACC_HUD_ADAS"]["NOTIFY"])
-    if not self.distance_button_authoritative and hud_distance_val in BYD_PERSONALITY_DISTANCE_VALUES and notify != 2:
-      prev_distance_val = self.distance_val
-      self.distance_val = hud_distance_val
-      update_byd_distance_personality(self.params, prev_distance_val, self.distance_val, notify)
+    if self.CP.carFingerprint == CAR.BYD_SEAL6:
+      # Use the HUD gap as the selected personality. A gapAdjustCruise
+      # event would make selfdrived cycle the current personality instead.
+      if hud_distance_val in BYD_PERSONALITY_DISTANCE_VALUES and notify != 2:
+        update_byd_distance_personality(self.params, self.distance_val, hud_distance_val, notify)
+        self.distance_val = hud_distance_val
+    else:
+      if not self.distance_button_authoritative and hud_distance_val in BYD_PERSONALITY_DISTANCE_VALUES and notify != 2:
+        prev_distance_val = self.distance_val
+        self.distance_val = hud_distance_val
+        update_byd_distance_personality(self.params, prev_distance_val, self.distance_val, notify)
 
-    inc_distance_btn = bool(pcm.get("INC_DISTANCE_BTN", 0))
-    dec_distance_btn = bool(pcm.get("DEC_DISTANCE_BTN", 0))
-    inc_distance_edge = inc_distance_btn and not self.prev_inc_distance_btn
-    dec_distance_edge = dec_distance_btn and not self.prev_dec_distance_btn
-    self.prev_inc_distance_btn = inc_distance_btn
-    self.prev_dec_distance_btn = dec_distance_btn
-    if inc_distance_edge != dec_distance_edge:
-      self.distance_button_authoritative = True
-      direction = 1 if inc_distance_edge else -1
-      self.distance_val, _ = step_byd_distance_personality(self.params, self.distance_val, direction)
+      inc_distance_btn = bool(pcm.get("INC_DISTANCE_BTN", 0))
+      dec_distance_btn = bool(pcm.get("DEC_DISTANCE_BTN", 0))
+      inc_distance_edge = inc_distance_btn and not self.prev_inc_distance_btn
+      dec_distance_edge = dec_distance_btn and not self.prev_dec_distance_btn
+      self.prev_inc_distance_btn = inc_distance_btn
+      self.prev_dec_distance_btn = dec_distance_btn
+      if inc_distance_edge != dec_distance_edge:
+        self.distance_button_authoritative = True
+        direction = 1 if inc_distance_edge else -1
+        self.distance_val, _ = step_byd_distance_personality(self.params, self.distance_val, direction)
 
     if (cp.vl["PCM_BUTTONS"]["SET_BTN"] != 0 or cp.vl["PCM_BUTTONS"]["RES_BTN"] != 0) and not ret.brakePressed:
       self.is_cruise_latch = True

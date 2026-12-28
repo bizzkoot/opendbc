@@ -65,8 +65,14 @@ def get_vin(can_recv, can_send, buses, timeout=0.1, retry=2):
               if vin.startswith(b'\x11'):
                 vin = vin[1:18]
 
+              try:
+                decoded_vin = vin.decode("ascii")
+              except UnicodeDecodeError:
+                carlog.warning(f"ignoring non-ASCII VIN response with {addr=:#x}, {bus=}")
+                continue
+
               carlog.error(f"got vin with {request=}, {bus=}")
-              return uds.get_rx_addr_for_tx_addr(addr, rx_offset=rx_offset), bus, vin.decode()
+              return uds.get_rx_addr_for_tx_addr(addr, rx_offset=rx_offset), bus, decoded_vin
         except Exception:
           carlog.exception("VIN query exception")
 

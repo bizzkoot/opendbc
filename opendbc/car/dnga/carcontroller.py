@@ -28,6 +28,8 @@ STOCK_ACC_ENABLE_MIN_SPEED_MS = 10.0
 STOCK_ACC_DISABLE_SPEED_MS = 8.3
 STOCK_ACC_ADJUST_DELTA_MS = 0.3
 STANDSTILL_BRAKE_ADD = 0.2
+ACCEL_SPEED_GAIN = 1.2
+ACCEL_SPEED_BONUS_MAX = 1.0 * CV.KPH_TO_MS
 
 class BrakingStatus(IntEnum):
   STANDSTILL_INIT = 0
@@ -97,11 +99,14 @@ class CarController(CarControllerBase):
     self.using_stock_acc = False
     self.frame = 0
 
-  def _get_desired_speed(self, CS, acceleration):
+  def _get_desired_speed(self, CS, acceleration, cruise_speed):
     accel_cmd = acceleration
     t_lookup = 0.35 + 0.07 * CS.out.vEgo
     a_tau = (accel_cmd * t_lookup)
     desired_speed = CS.out.vEgo + a_tau
+    if acceleration > 0.0:
+      bonus = min(a_tau * (ACCEL_SPEED_GAIN - 1.0), ACCEL_SPEED_BONUS_MAX)
+      desired_speed += min(bonus, max(0.0, cruise_speed - desired_speed))
     return accel_cmd, desired_speed
 
   def _get_apply_brake(self, CS, acceleration):
@@ -175,7 +180,7 @@ class CarController(CarControllerBase):
     self.stock_longitudinal_contributing = stock_brake_contributing and False
     acceleration = float(actuators.accel) if CS.out.vEgo > 0.25 else float(actuators.accel)
 
-    acceleration, desired_speed = self._get_desired_speed(CS, acceleration)
+    acceleration, desired_speed = self._get_desired_speed(CS, acceleration, hud_control.setSpeed)
     apply_brake = self._get_apply_brake(CS, acceleration)
 
     if self.frame <= 1000:
