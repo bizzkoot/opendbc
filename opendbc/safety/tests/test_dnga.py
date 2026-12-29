@@ -43,13 +43,6 @@ class TestDngaSafety(unittest.TestCase):
     dat[7] = toyota_checksum(399, dat)
     return self._raw_packet(399, dat)
 
-  def _pcm_buttons(self, *, res_plus: bool, set_minus: bool):
-    return self.packer.make_can_msg_safety("PCM_BUTTONS", 0, {
-      "RES_PLUS": res_plus,
-      "SET_MINUS": set_minus,
-      "CANCEL": 0,
-    })
-
   def _brake(self, engaged: bool):
     return self.packer.make_can_msg_safety("BRAKE", 0, {"BRAKE_ENGAGED": engaged})
 
@@ -99,12 +92,6 @@ class TestDngaSafety(unittest.TestCase):
     self._rx(self._brake(engaged=True))
     self.assertFalse(self.safety.get_controls_allowed())
     self._rx(self._brake(engaged=False))
-    self.assertTrue(self.safety.get_controls_allowed())
-
-  def test_pcm_buttons_set_controls_allowed(self):
-    self.safety.set_controls_allowed(False)
-    self._rx(self._pcm_buttons(res_plus=True, set_minus=False))
-    self._rx(self._pcm_buttons(res_plus=False, set_minus=False))
     self.assertTrue(self.safety.get_controls_allowed())
 
   def test_rx_vehicle_moving(self):

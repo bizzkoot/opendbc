@@ -55,27 +55,6 @@ static uint8_t dnga_get_counter(const CANPacket_t *msg)
   return (uint8_t)((msg->data[6] >> 2U) & 0x7U);
 }
 
-#define DNGA_PCM_BUTTONS        520U
-#define DNGA_PCM_BUTTONS_HYBRID 519U
-
-static void dnga_handle_pcm_buttons(const CANPacket_t *msg)
-{
-  const bool res_plus = dnga_get_bit_bool(msg, 6U);
-  const bool set_minus = dnga_get_bit_bool(msg, 5U);
-  const bool cancel = dnga_get_bit_bool(msg, 4U);
-
-  // Match CarState buttonEnable: enable on falling edge of RES+/SET- (accel/decel cruise).
-  if ((safety.dnga_prev_res_plus && !res_plus) || (safety.dnga_prev_set_minus && !set_minus)) {
-    enter_controls();
-  }
-  if (cancel) {
-    exit_controls();
-  }
-
-  safety.dnga_prev_res_plus = res_plus;
-  safety.dnga_prev_set_minus = set_minus;
-}
-
 static void dnga_rx_hook(const CANPacket_t *msg)
 {
   if (msg->addr == 416U) {
@@ -113,12 +92,6 @@ static void dnga_rx_hook(const CANPacket_t *msg)
      *   actuation when the driver is pressing the brake.
      *   This is a common immediate override/disengage condition.
      */
-  } else {
-    /* no action */
-  }
-
-  if ((msg->bus == 0U) && ((msg->addr == DNGA_PCM_BUTTONS) || (msg->addr == DNGA_PCM_BUTTONS_HYBRID))) {
-    dnga_handle_pcm_buttons(msg);
   } else {
     /* no action */
   }
@@ -294,10 +267,6 @@ static safety_config dnga_init(uint16_t param)
   static const RxCheck dnga_rx_checks[] = {
     /* Wheel speed (used for vehicle_moving and for lag bookkeeping). */
     {.msg = {{416, 0, 8, 50U, .ignore_checksum = false, .ignore_counter = true, .max_counter = 0U, .ignore_quality_flag = true}, {0}, {0}}},
-    /* PCM stalk buttons -- gas/non-hybrid (520) vs hybrid (519); one slot, either bus message satisfies liveness. */
-    {.msg = {{DNGA_PCM_BUTTONS, 0, 6, 30U, .ignore_checksum = true, .ignore_counter = true, .max_counter = 0U, .ignore_quality_flag = true},
-             {DNGA_PCM_BUTTONS_HYBRID, 0, 6, 30U, .ignore_checksum = true, .ignore_counter = true, .max_counter = 0U, .ignore_quality_flag = true},
-             {0}}},
     /* Gas pressed signal (carstate.py: gasPressed = not bool(GAS_PEDAL_2.GAS_PEDAL_STEP)). */
     {.msg = {{399, 0, 8, 60U, .ignore_checksum = false, .ignore_counter = true, .max_counter = 0U, .ignore_quality_flag = true}, {0}, {0}}},
     /* Brake pressed. */

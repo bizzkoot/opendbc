@@ -380,8 +380,6 @@ typedef struct {
   uint32_t chery_t1_gas_tap_win;
   bool chery_t1_lk_active;
 
-  bool dnga_prev_res_plus;
-  bool dnga_prev_set_minus;
 
   bool byd_drive_brake_pressed;
   bool byd_pedal_brake_pressed;
