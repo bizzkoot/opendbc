@@ -6,7 +6,6 @@ from opendbc.car.chery.values import CAR
 from opendbc.car.interfaces import RadarInterfaceBase
 
 RadarData = structs.RadarData
-T1_RADAR_ENABLE_FILE = "/data/t1_radar_activo"
 CAMERA_BUS = 2
 CENTER_MESSAGE = 0x3ED
 SIDE_MESSAGE = 0x3FA
@@ -81,11 +80,11 @@ class _RadarTrack:
 
 
 class RadarInterface(RadarInterfaceBase):
-  """Use stock Jetour T1 camera tracks when the feature is enabled."""
+  """Use the Jetour T1 camera tracks as radar input."""
 
   def __init__(self, CP):
     super().__init__(CP)
-    self.t1 = CP.carFingerprint == CAR.CHERY_JETOUR_T1_IDM_PHEV and not CP.radarUnavailable
+    self.t1 = CP.carFingerprint == CAR.CHERY_JETOUR_T1_IDM_PHEV
     self.tracks = [_RadarTrack(), _RadarTrack(), _RadarTrack()]  # Center, left, right.
 
   def _next_id(self):

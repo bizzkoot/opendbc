@@ -1,11 +1,9 @@
-import os
-
 from opendbc.car import structs
 from opendbc.car import get_safety_config
 from opendbc.car.interfaces import CarInterfaceBase
 from opendbc.car.chery.carcontroller import CarController
 from opendbc.car.chery.carstate import CarState
-from opendbc.car.chery.radar_interface import RadarInterface, T1_RADAR_ENABLE_FILE
+from opendbc.car.chery.radar_interface import RadarInterface
 from opendbc.car.chery.values import (
   CAR,
   HUD_OVERRIDE_DISABLED,
@@ -48,7 +46,7 @@ class CarInterface(CarInterfaceBase):
       ret.autoResumeSng = False
       ret.steerActuatorDelay = 0.08
       ret.openpilotLongitudinalControl = True
-      ret.radarUnavailable = not os.path.exists(T1_RADAR_ENABLE_FILE)
+      ret.radarUnavailable = False
       ret.longitudinalActuatorDelay = 0.5
       ret.stopAccel = -2.0
     elif candidate == CAR.CHERY_OMODA_5:
