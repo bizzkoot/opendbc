@@ -19,9 +19,13 @@ from opendbc.car.tesla.teslacan import tesla_checksum
 from opendbc.car.body.bodycan import body_checksum
 from opendbc.car.byd.bydcan import byd_checksum
 from opendbc.car.psa.psacan import psa_checksum
+from opendbc.car.proton.protoncan import proton_checksum
+from opendbc.car.perodua_qve.peroduaqvecan import qve_checksum
+from opendbc.car.chery.cherycan import chery_checksum, chery_pcm_buttons_checksum
 from opendbc.car.rivian.riviancan import rivian_checksum
 from opendbc.car.ford.fordcan import FORD_CHECKSUM_FIELDS, ford_checksum
 from opendbc.car.mg.mgcan import mg_checksum
+from opendbc.car.geely.geelycan import geely_checksum
 
 
 class SignalType:
@@ -44,6 +48,10 @@ class SignalType:
   FORD_CHECKSUM = 16
   MG_CHECKSUM = 17
   HYUNDAI_CHECKSUM = 18
+  GEELY_CHECKSUM = 19
+  PROTON_CHECKSUM = 20
+  QVE_CHECKSUM = 21
+  CHERY_CHECKSUM = 22
 
 
 @dataclass
@@ -248,12 +256,13 @@ class ChecksumState:
   ignore_counter: bool = False
   checksum_pattern: str = r"^CHECKSUM$"
   checksum_fields: dict[int, tuple[str, ...]] | None = None
+  checksum_addresses: set[int] | None = None
 
 
 def get_checksum_state(dbc_name: str) -> ChecksumState | None:
   if dbc_name.startswith(("honda_", "acura_")):
     return ChecksumState(SignalType.HONDA_CHECKSUM, honda_checksum)
-  elif dbc_name.startswith(("toyota_", "lexus_")):
+  elif dbc_name.startswith(("toyota_", "lexus_", "dnga_")):
     return ChecksumState(SignalType.TOYOTA_CHECKSUM, toyota_checksum)
   elif dbc_name == "hyundai_can_generated":
     # TODO: some cars set them and some don't. check them on the ones that do set them
@@ -280,8 +289,16 @@ def get_checksum_state(dbc_name: str) -> ChecksumState | None:
     return ChecksumState(SignalType.TESLA_CHECKSUM, tesla_checksum, tesla_setup_signal)
   elif dbc_name.startswith("psa_"):
     return ChecksumState(SignalType.PSA_CHECKSUM, psa_checksum)
+  elif dbc_name.startswith("proton_"):
+    return ChecksumState(SignalType.PROTON_CHECKSUM, proton_checksum)
+  elif dbc_name == "perodua_qve_pt":
+    return ChecksumState(SignalType.QVE_CHECKSUM, qve_checksum, checksum_addresses={0xA5, 0x1AE})
+  elif dbc_name.startswith("chery_"):
+    return ChecksumState(SignalType.CHERY_CHECKSUM, chery_checksum)
   elif dbc_name.startswith("byd_"):
     return ChecksumState(SignalType.BYD_CHECKSUM, byd_checksum)
+  elif dbc_name.startswith("geely_"):
+    return ChecksumState(SignalType.GEELY_CHECKSUM, geely_checksum, checksum_addresses={0x33})
   elif dbc_name == "ford_lincoln_base_pt":
     # Other _Cs fields are optional or use model-specific checksum algorithms.
     return ChecksumState(SignalType.FORD_CHECKSUM, ford_checksum, ford_setup_signal, checksum_pattern=r"_Cs$",
@@ -299,8 +316,12 @@ def set_signal_type(sig: Signal, chk: ChecksumState | None, dbc_name: str, line_
     if chk.setup_signal:
       chk.setup_signal(sig, dbc_name, line_num)
     if (re.search(chk.checksum_pattern, sig.name) and
-        (chk.checksum_fields is None or address in chk.checksum_fields)):
+        (chk.checksum_fields is None or address in chk.checksum_fields) and
+        (chk.checksum_addresses is None or address in chk.checksum_addresses)):
       sig.type = chk.checksum_type
       sig.calc_checksum = chk.calc_checksum
+    elif sig.name == "CHECKSUM_BUTTONS" and dbc_name.startswith("chery_"):
+      sig.type = SignalType.CHERY_CHECKSUM
+      sig.calc_checksum = chery_pcm_buttons_checksum
     elif sig.name == "COUNTER":
       sig.type = SignalType.COUNTER

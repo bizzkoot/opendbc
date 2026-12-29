@@ -3,6 +3,7 @@ from typing import NamedTuple
 from opendbc.car.chrysler.values import CAR as CHRYSLER
 from opendbc.car.gm.values import CAR as GM
 from opendbc.car.ford.values import CAR as FORD
+from opendbc.car.geely.values import CAR as GEELY
 from opendbc.car.honda.values import CAR as HONDA
 from opendbc.car.hyundai.values import CAR as HYUNDAI
 from opendbc.car.nissan.values import CAR as NISSAN
@@ -21,6 +22,10 @@ from opendbc.car.dnga.values import CAR as DNGA
 from opendbc.car.proton.values import CAR as PROTON
 from opendbc.car.psa.values import CAR as PSA
 from opendbc.car.mg.values import CAR as MG
+from opendbc.car.perodua_qve.values import CAR as PERODUA_QVE
+
+# Golden Kommu routes: logs on supercomp under /home/kommu/data2/upload2/ci_route_replay/openpilotci/.
+_GOLDEN = "1baf4aff48821a90"
 
 # Golden Kommu routes: logs on supercomp under /home/kommu/data2/upload2/ci_route_replay/openpilotci/.
 _GOLDEN = "1baf4aff48821a90"
@@ -52,11 +57,14 @@ non_tested_cars = [
   BYD.BYD_SHARK,
   DNGA.PERODUA_ATIVA,
   DNGA.TOYOTA_VIOS,
+  GEELY.GEELY_GALAXY_E5,
   PROTON.PROTON_X70,  # no fleet rlog passes test_models CAN gate (>5000 frames) as of 2026-12-27
   CHERY.CHERY_JAECOO_J7_PHEV,
   CHERY.CHERY_JAECOO_J7_PETROL,
   CHERY.CHERY_TIGGO_8_PRO_2025,
   CHERY.CHERY_ICAUR_03,
+  CHERY.CHERY_JETOUR_T1_IDM_PHEV,
+  PERODUA_QVE.PERODUA_QVE,
 ]
 
 

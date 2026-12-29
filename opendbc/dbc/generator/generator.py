@@ -37,7 +37,7 @@ def _collect_script_outputs() -> dict[str, dict[str, str]]:
   outputs: dict[str, dict[str, str]] = {}
 
   for py_file in sorted(Path(generator_path).rglob("*.py")):
-    if py_file.name.startswith("test_") or py_file.name == "generator.py":
+    if py_file.name.startswith("test_") or py_file.name in {"__init__.py", "generator.py"}:
       continue
 
     dir_name = py_file.parent.name

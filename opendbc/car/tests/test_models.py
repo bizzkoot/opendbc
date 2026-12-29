@@ -12,6 +12,7 @@ from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
 from opendbc.car import DT_CTRL, gen_empty_fingerprint, structs
+from opendbc.car.byd.values import CAR as BYD
 from opendbc.car.can_definitions import CanData
 from opendbc.car.car_helpers import FRAME_FINGERPRINT, interfaces
 from opendbc.car.fingerprints import MIGRATION
@@ -110,6 +111,34 @@ def normalize_can_buses(can: tuple[int, list[CanData]], raw_can_keys: set[tuple[
     CanData(msg.address, msg.dat, msg.src % 128) for msg in messages
     if msg.src < 128 or (msg.address, msg.src % 128) not in raw_can_keys
   ]
+
+
+class ProtonCruiseReplay:
+  DISENGAGE_FRAMES = 5
+
+  def __init__(self):
+    self.stock_engaged = False
+    self.disengage_frames = self.DISENGAGE_FRAMES
+    self.button_enable_pending = False
+
+  @property
+  def cruise_engaged(self) -> bool:
+    return self.disengage_frames < self.DISENGAGE_FRAMES
+
+  def update(self, msg: CanData) -> None:
+    bus = msg.src % 4
+    if bus == 2 and msg.address == 0x1A1 and len(msg.dat) == 8:
+      # ACC_CMD byte 4 carries ACC_REQ and STANDSTILL_REQ.
+      self.stock_engaged = bool(msg.dat[4] & 0x50)
+      self.disengage_frames = 0 if self.stock_engaged else self.disengage_frames + 1
+      if self.stock_engaged or not self.cruise_engaged:
+        self.button_enable_pending = False
+    elif bus == 0 and msg.address == 0x283 and len(msg.dat) == 8:
+      # A driver RES or SET request can precede stock cruise confirmation.
+      if msg.dat[0] & 0x18:
+        self.button_enable_pending = True
+      if msg.dat[1] & 0x80:
+        self.button_enable_pending = False
 
 
 class TestCarModelBase(unittest.TestCase):
@@ -394,10 +423,16 @@ class TestCarModelBase(unittest.TestCase):
     if self.CP.dashcamOnly:
       self.skipTest("no need to check panda safety for dashcamOnly")
 
+    proton_cruise = ProtonCruiseReplay() if self.CP.brand == "proton" else None
+    atto3 = self.CP.carFingerprint == BYD.BYD_ATTO_3
+    atto3_button_pressed = False
+    atto3_button_press_ns = None
     for can in self.can_msgs[:300]:
       self.CI.update(can)
       for msg in (msg for msg in can[1] if msg.src < 64):
         self.safety.safety_rx_hook(libsafety_py.make_CANPacket(msg.address, msg.src % 4, msg.dat))
+        if proton_cruise is not None:
+          proton_cruise.update(msg)
 
     controls_allowed_prev = False
     CS_prev = car.CarState.new_message()
@@ -406,10 +441,23 @@ class TestCarModelBase(unittest.TestCase):
 
     for idx, can in enumerate(self.can_msgs):
       CS = self.CI.update(can).as_reader()
+      m6_lkas_request = False
       for msg in (msg for msg in can[1] if msg.src < 64):
         packet = libsafety_py.make_CANPacket(msg.address, msg.src % 4, msg.dat)
         ret = self.safety.safety_rx_hook(packet)
         self.assertEqual(1, ret, f"safety RX failed ({ret=}): {(msg.address, msg.src % 4)}")
+        if proton_cruise is not None:
+          proton_cruise.update(msg)
+        if self.CP.carFingerprint == BYD.BYD_M6 and msg.address == 0x3B0 and msg.src % 4 == 0 and len(msg.dat) == 8:
+          # An LKAS_ON press can arm lateral before the next cruise status update.
+          m6_lkas_request |= bool(msg.dat[0] & 0x40)
+        if atto3 and msg.address == 0x3B0 and msg.src % 4 == 0 and len(msg.dat) == 8:
+          pressed = bool(msg.dat[0] & 0x18)  # SET or RES
+          if pressed and not atto3_button_pressed:
+            atto3_button_press_ns = can[0]
+          atto3_button_pressed = pressed
+
+      self.safety.safety_tick()
 
       self.safety.safety_tick()
 
@@ -438,14 +486,34 @@ class TestCarModelBase(unittest.TestCase):
       checks["regenBraking"] += CS.regenBraking != self.safety.get_regen_braking_prev()
       checks["steeringDisengage"] += CS.steeringDisengage != self.safety.get_steering_disengage_prev()
 
-      if self.CP.pcmCruise:
+      if proton_cruise is not None:
+        if CS.brakePressed and (not CS_prev.brakePressed or not CS.standstill):
+          proton_cruise.button_enable_pending = False
+        checks["cruiseState"] += CS.cruiseState.enabled != proton_cruise.stock_engaged
+        checks["safetyCruiseState"] += proton_cruise.cruise_engaged != self.safety.get_cruise_engaged_prev()
+        controls_expected = proton_cruise.cruise_engaged or proton_cruise.button_enable_pending
+        checks["controlsAllowed"] += self.safety.get_controls_allowed() and not controls_expected
+      elif self.CP.pcmCruise:
         if self.CP.brand == "honda" and not (self.CP.flags & HondaFlags.BOSCH):
           if CS.cruiseState.enabled and not CS_prev.cruiseState.enabled:
             checks["controlsAllowed"] += not self.safety.get_controls_allowed()
         else:
-          checks["controlsAllowed"] += not CS.cruiseState.enabled and self.safety.get_controls_allowed()
+          checks["controlsAllowed"] += not CS.cruiseState.enabled and self.safety.get_controls_allowed() and not m6_lkas_request
         if not self.CP.notCar:
-          checks["cruiseState"] += CS.cruiseState.enabled != self.safety.get_cruise_engaged_prev()
+          safety_engaged = self.safety.get_cruise_engaged_prev()
+          expected_transition = False
+          if atto3:
+            controls_allowed = self.safety.get_controls_allowed()
+            if CS.brakePressed:
+              atto3_button_press_ns = None
+              checks["controlsAllowedOnBrake"] += controls_allowed and not CS.standstill
+              expected_transition = not CS.cruiseState.enabled and not controls_allowed
+            elif safety_engaged:
+              atto3_button_press_ns = None
+            elif atto3_button_press_ns is not None:
+              # CarState can latch SET/RES before stock ACC confirms on its 50 Hz stream.
+              expected_transition = CS.cruiseState.enabled and can[0] - atto3_button_press_ns <= 40_000_000
+          checks["cruiseState"] += CS.cruiseState.enabled != safety_engaged and not expected_transition
       else:
         button_enable = CS.buttonEnable and (not CS.brakePressed or CS.standstill)
         mismatch = button_enable != (self.safety.get_controls_allowed() and not controls_allowed_prev)
