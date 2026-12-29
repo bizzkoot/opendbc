@@ -75,26 +75,15 @@ class CarController(CarControllerBase):
     self.t1_wait_for_angle = True
     self.t1_last_touch_frame = None
     self.t1_touch_end_frame = 0
-    self.t1_resume_cnt = 0
+    self.t1_resume_frames = 0
     self.t1_tap_left = 0
     self.t1_tap_next = 0
-    self.t1_resume_prompt_seen = False
     self.t1_cnt = [0, 0, 0]
     self.t1_mode7_count = 0
     self.t1_release_frames = 0
-    self.t1_acc_passthrough = CP.carFingerprint == _JETOUR_T1_PHEV and os.path.exists("/data/t1_pasamano_activo")
-    self.t1_stock_grace_frames = 0
-    self.t1_departure_started = False
-    self.t1_lead_resume = CP.carFingerprint == _JETOUR_T1_PHEV and os.path.exists("/data/t1_salida_lead_activo")
-    self.t1_camera_brake_priority = CP.carFingerprint == _JETOUR_T1_PHEV and os.path.exists("/data/t1_paso_c_activo")
-    self.t1_direct_long_control = CP.carFingerprint == _JETOUR_T1_PHEV and CP.openpilotLongitudinalControl and os.path.exists("/data/t1_mando_activo")
-    self.t1_road_mode = CP.carFingerprint == _JETOUR_T1_PHEV and os.path.exists("/data/t1_camino_activo")
     self.t1_emergency_braking = False
     self.t1_last_accel = None
-    self.t1_sm = None
-    self.t1_lead_dmin = 1e9
-    self.t1_lead_cnt = 0
-    self.t1_lead_frame = 0
+    self.t1_last_accel_tx = None
     self.eps_spoof_armed = False  # latched on first cam-spoof frame to sync with PT counter
     self.eps_tap_active_for = 0   # frames remaining on the current HOW-suppression tap
     # iCaur steer override latch (pressed / firm yank / opposing torque)
@@ -284,38 +273,19 @@ class CarController(CarControllerBase):
 
   def _t1_gas_tap(self, CC, CS, can_sends):
     """Send a short camera-only pedal tap to resume stock ACC from standstill."""
-    # Use the camera resume prompt and counters from the captured pedal frames.
-    mode = getattr(CS, "t1_acc_mode", 0)
-    resume_standstill = CC.enabled and CS.out.standstill and mode == 6
-    if not resume_standstill:
-      self.t1_resume_prompt_seen = False
-    elif getattr(CS, "t1_resume_prompt", False):
-      self.t1_resume_prompt_seen = True
-    has_source_frames = CS.t1_fa is not None and getattr(CS, "t1_pt107", None) is not None and getattr(CS, "t1_pt160", None) is not None
-    can_tap = CC.enabled and not CS.out.brakePressed and not CS.out.gasPressed and has_source_frames
-    # A sustained openpilot resume request can also start a tap.
-    _res_ok = can_tap and resume_standstill and CC.cruiseControl.resume
-    self.t1_resume_held_frames = getattr(self, "t1_resume_held_frames", 0) + 1 if _res_ok else 0
-    resume_requested = _res_ok and (self.t1_resume_prompt_seen or self.t1_resume_held_frames >= 80)
-    if self.t1_direct_long_control:
-      resume_standstill = CC.enabled and CS.out.standstill and mode in (5, 6)
-      self.t1_resume_held_frames = self.t1_resume_held_frames + 1 if can_tap and resume_standstill and CC.cruiseControl.resume else 0
-      resume_requested = self.t1_resume_held_frames >= 3
-    # Lead movement can trigger resume without a camera prompt.
-    lead_moving = self._t1_lead_moving(resume_standstill) if self.t1_lead_resume and not self.t1_direct_long_control else False
-    resume_requested = resume_requested or (can_tap and resume_standstill and lead_moving)
-    self.t1_resume_cnt = self.t1_resume_cnt + 1 if resume_requested else 0
-    if resume_requested and (lead_moving or self.t1_direct_long_control):
-      self.t1_resume_cnt = max(self.t1_resume_cnt, 20)
-    if self.t1_tap_left == 0 and self.t1_resume_cnt >= 20 and self.frame >= self.t1_tap_next:
+    mode = CS.t1_acc_mode
+    has_source_frames = CS.t1_fa is not None and CS.t1_pt107 is not None and CS.t1_pt160 is not None
+    can_tap = CC.enabled and CC.longActive and not CS.out.brakePressed and not CS.out.gasPressed and has_source_frames
+    resume = can_tap and CS.out.standstill and mode in (5, 6) and CC.cruiseControl.resume
+    self.t1_resume_frames = self.t1_resume_frames + 1 if resume else 0
+    if self.t1_tap_left == 0 and self.t1_resume_frames >= 3 and self.frame >= self.t1_tap_next:
       self.t1_tap_left = 30  # 0.3 s.
-      self.t1_departure_started = True
       self.t1_tap_next = self.frame + 300  # At most one tap every 3 s.
       self.t1_cnt = [CS.t1_fa[4], CS.t1_pt107[30] & 0xF, CS.t1_pt160[6] & 0xF]
       self.t1_mode7_count = 0
       self.t1_release_frames = 0
     # Wait for three cycles in camera mode 7 before releasing the tap.
-    tap_allowed = can_tap and CS.out.standstill and mode in ((3, 5, 6, 7) if self.t1_direct_long_control else (3, 6, 7))
+    tap_allowed = can_tap and CS.out.standstill and mode in (3, 5, 6, 7)
     if self.t1_tap_left > 0:
       if not tap_allowed:
         self.t1_tap_left = 0
@@ -344,75 +314,32 @@ class CarController(CarControllerBase):
       can_sends.append(cherycan.create_t1_pt160(CS.t1_pt160, self.t1_cnt[2], demand=0))
       self.t1_release_frames -= 1
 
-  def _t1_lead_moving(self, resume_standstill):
-    """Return whether the lead vehicle has started moving away."""
-    try:
-      if self.t1_sm is None:
-        from openpilot.cereal import messaging
-        self.t1_sm = messaging.SubMaster(["radarState"])
-      self.t1_sm.update(0)
-    except Exception:
-      return False
-    if not resume_standstill:
-      self.t1_lead_dmin = 1e9
-      self.t1_lead_cnt = 0
-      return False
-    if self.t1_sm.updated["radarState"]:
-      self.t1_lead_frame = self.frame
-      l = self.t1_sm["radarState"].leadOne
-      ok = False
-      if l.present and l.dRel > 0:
-        self.t1_lead_dmin = min(self.t1_lead_dmin, l.dRel)
-        ok = l.vLead * 3.6 >= 1.0 and l.dRel >= self.t1_lead_dmin + 0.5
-      self.t1_lead_cnt = self.t1_lead_cnt + 1 if ok else 0
-    elif self.frame - self.t1_lead_frame > 20:
-      self.t1_lead_cnt = 0  # Ignore lead data older than 0.2 s.
-    return self.t1_lead_cnt >= 3
+  def _update_t1_longitudinal(self, CC, CS, can_sends, now_nanos):
+    """Replace fresh camera requests while openpilot has longitudinal control."""
+    if not (self.CP.openpilotLongitudinalControl and CC.enabled and CC.longActive and
+            CS.out.cruiseState.enabled and not CS.out.brakePressed and not CS.out.gasPressed):
+      self.t1_emergency_braking = False
+      self.t1_last_accel = None
+      self.t1_last_accel_tx = None
+      return 0.0
+    if self.t1_last_accel_tx is not None and now_nanos - self.t1_last_accel_tx[0] >= 60_000_000:
+      # Match Panda's stock forwarding timeout.
+      self.t1_last_accel = None
+      self.t1_last_accel_tx = None
+      self.t1_emergency_braking = False
+    for camera_frame in CS.t1_3a2:
+      command = self._t1_direct_acc_3a2(CC, CS, camera_frame)
+      can_sends.append(cherycan.create_t1_acc_3a2(command))
+      self.t1_last_accel_tx = (now_nanos, cherycan.t1_3a2_accel(command))
+    if self.t1_last_accel_tx is not None:
+      return self.t1_last_accel_tx[1]
+    return 0.0
 
-  def _t1_send_acc_passthrough(self, CC, CS, can_sends):
-    """Forward the camera ACC frame, optionally with openpilot acceleration."""
-    if not self.t1_acc_passthrough:
-      return
-    if not (CC.enabled and CS.out.cruiseState.enabled and not CS.out.brakePressed):
-      return  # Panda can forward the original camera frame.
-    for d in getattr(CS, "t1_3a2", []):
-      if self.CP.openpilotLongitudinalControl:
-        d = self._t1_long_3a2(CC, CS, d)
-      can_sends.append(cherycan.create_t1_acc_3a2(d))
-
-  def _t1_long_3a2(self, CC, CS, d):
-    """Use the lower acceleration request while the camera controls ACC."""
-    state = d[1] & 0x1F
-    if self.t1_direct_long_control:
-      return self._t1_direct_acc_3a2(CC, CS, d, state)
-    # Apply the stock grace period only after an actual departure.
-    if CS.out.gasPressed and CS.out.standstill:
-      self.t1_departure_started = True
-    if self.t1_camera_brake_priority:
-      return self._t1_brake_priority_3a2(CC, CS, d, state)
-    if state == 0x16:
-      if self.t1_departure_started:
-        self.t1_stock_grace_frames = 150  # 3 s at the camera frame rate of 50 Hz.
-      return d
-    if self.t1_stock_grace_frames > 0:
-      self.t1_stock_grace_frames -= 1
-      if self.t1_stock_grace_frames == 0:
-        self.t1_departure_started = False
-      return d
-    if not CS.out.standstill and CS.out.vEgo > 3.0:
-      self.t1_departure_started = False
-    if state != 0x13 or not CC.longActive or CS.out.gasPressed:
-      return d
-    camera_accel = ((d[0] << 3) | (d[1] >> 5)) * 0.005 - 5.0
-    requested_accel = min(max(float(CC.actuators.accel), -3.5), 2.0)
-    if requested_accel >= camera_accel:
-      return d
-    return cherycan.t1_3a2_with_accel(d, requested_accel)
-
-  def _t1_direct_acc_3a2(self, CC, CS, d, state):
+  def _t1_direct_acc_3a2(self, CC, CS, d):
     """Use openpilot acceleration with stock emergency braking priority."""
-    camera_accel = ((d[0] << 3) | (d[1] >> 5)) * 0.005 - 5.0
-    if state != 0x13 or not CC.longActive or CS.out.gasPressed:
+    camera_accel = cherycan.t1_3a2_accel(d)
+    state = d[1] & 0x1F
+    if state != 0x13:
       self.t1_emergency_braking = False
       self.t1_last_accel = None if state == 0x16 else camera_accel
       return d
@@ -430,35 +357,6 @@ class CarController(CarControllerBase):
       return d
     limit = T1_START_ACCEL if self.t1_last_accel is None else self.t1_last_accel + T1_ACCEL_STEP
     requested_accel = min(requested_accel, limit)
-    self.t1_last_accel = requested_accel
-    return cherycan.t1_3a2_with_accel(d, requested_accel)
-
-  def _t1_brake_priority_3a2(self, CC, CS, d, state):
-    """Use openpilot acceleration unless the camera requests stronger braking."""
-    camera_accel = ((d[0] << 3) | (d[1] >> 5)) * 0.005 - 5.0
-    requested_accel = min(max(float(CC.actuators.accel), -3.5), 2.0)
-    use_openpilot_accel = False
-    if state == 0x16:
-      if self.t1_departure_started:
-        self.t1_stock_grace_frames = 150  # 3 s at the camera frame rate of 50 Hz.
-    elif self.t1_stock_grace_frames > 0:
-      self.t1_stock_grace_frames -= 1
-      if self.t1_stock_grace_frames == 0:
-        self.t1_departure_started = False
-      # Allow a quicker pull-away when the stock request permits it.
-      use_openpilot_accel = state == 0x13 and CC.longActive and not CS.out.gasPressed and requested_accel > camera_accel > -0.5
-    else:
-      if not CS.out.standstill and CS.out.vEgo > 3.0:
-        self.t1_departure_started = False
-      if state == 0x13 and CC.longActive and not CS.out.gasPressed:
-        use_openpilot_accel = not (camera_accel <= -0.5 and camera_accel < requested_accel)
-    if not use_openpilot_accel:
-      self.t1_last_accel = camera_accel
-      return d
-    if not CS.out.standstill and CS.out.vEgo > 3.0:
-      requested_accel = min(requested_accel, camera_accel + 0.8)  # Cap the increase above the stock request while moving.
-    base = camera_accel if self.t1_last_accel is None else max(self.t1_last_accel, camera_accel)
-    requested_accel = min(requested_accel, base + 0.04)  # Limit the increase to 0.04 m/s² per frame.
     self.t1_last_accel = requested_accel
     return cherycan.t1_3a2_with_accel(d, requested_accel)
 
@@ -522,7 +420,6 @@ class CarController(CarControllerBase):
       self.steer_status_counter = (self.steer_status_counter + 1) % 16
 
   def update(self, CC, CS, now_nanos):
-    del now_nanos
     can_sends = []
 
     cam_spoof = self._cam_torque_spoof_active(CS)
@@ -618,11 +515,11 @@ class CarController(CarControllerBase):
 
     self._update_acc_armed(CS)
     self._auto_resume(CS, can_sends)
-    if self.CP.carFingerprint == _JETOUR_T1_PHEV:
-      self._t1_gas_tap(CC, CS, can_sends)
-      self._t1_send_acc_passthrough(CC, CS, can_sends)
-
     new_actuators = CC.actuators.as_builder()
+    if self.CP.carFingerprint == _JETOUR_T1_PHEV:
+      if self.CP.openpilotLongitudinalControl:
+        self._t1_gas_tap(CC, CS, can_sends)
+      new_actuators.accel = self._update_t1_longitudinal(CC, CS, can_sends, now_nanos)
     if tiggo22:
       new_actuators.torque = self.apply_torque_last / Tiggo22SteerLimits.STEER_MAX
       new_actuators.torqueOutputCan = self.apply_torque_last

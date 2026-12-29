@@ -1,12 +1,12 @@
 """Decode Jetour T1 camera tracks on bus 2. Frame 0x3ED holds the center track;
 0x3FA holds the left and right tracks. Estimate relative speed from range history."""
-import os
 from collections import deque
 from opendbc.car import structs
+from opendbc.car.chery.values import CAR
 from opendbc.car.interfaces import RadarInterfaceBase
 
 RadarData = structs.RadarData
-ENABLE_FILE = "/data/t1_radar_activo"
+T1_RADAR_ENABLE_FILE = "/data/t1_radar_activo"
 CAMERA_BUS = 2
 CENTER_MESSAGE = 0x3ED
 SIDE_MESSAGE = 0x3FA
@@ -85,7 +85,7 @@ class RadarInterface(RadarInterfaceBase):
 
   def __init__(self, CP):
     super().__init__(CP)
-    self.t1 = "JETOUR_T1" in str(CP.carFingerprint) and os.path.exists(ENABLE_FILE)
+    self.t1 = CP.carFingerprint == CAR.CHERY_JETOUR_T1_IDM_PHEV and not CP.radarUnavailable
     self.tracks = [_RadarTrack(), _RadarTrack(), _RadarTrack()]  # Center, left, right.
 
   def _next_id(self):

@@ -401,5 +401,35 @@ class TestCheryIcaurNoTorqueSpoofSafety(TestCheryIcaurSafety):
                        msg=f"PT 0x{addr:x} should fwd when torque spoof disabled")
 
 
+class TestJetourT1Longitudinal(unittest.TestCase):
+  def setUp(self):
+    self.safety = libsafety_py.libsafety
+    self.safety.set_safety_hooks(CarParams.SafetyModel.chery, 32 | 8)
+    self.safety.init_tests()
+    self.safety.set_timer(0)
+
+  def _accel(self, raw):
+    data = bytes((raw >> 3, ((raw & 7) << 5) | 0x13)) + bytes(6)
+    return libsafety_py.make_CANPacket(0x3A2, 0, data)
+
+  def test_accel_limits_and_engagement(self):
+    for allowed in (False, True):
+      self.safety.set_controls_allowed(allowed)
+      for raw in (0, 300, 1000, 1400, 1401, 2047):
+        with self.subTest(allowed=allowed, raw=raw):
+          self.assertEqual(allowed and raw <= 1400, self.safety.safety_tx_hook(self._accel(raw)))
+
+  def test_stock_forwarding_resumes_after_timeout_or_disengagement(self):
+    self.safety.set_controls_allowed(True)
+    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x3A2))
+    self.assertTrue(self.safety.safety_tx_hook(self._accel(1000)))
+    self.assertEqual(-1, self.safety.safety_fwd_hook(2, 0x3A2))
+    self.safety.set_timer(60000)
+    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x3A2))
+    self.assertTrue(self.safety.safety_tx_hook(self._accel(1000)))
+    self.safety.set_controls_allowed(False)
+    self.assertEqual(0, self.safety.safety_fwd_hook(2, 0x3A2))
+
+
 if __name__ == "__main__":
   unittest.main()

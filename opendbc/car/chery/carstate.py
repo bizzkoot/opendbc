@@ -109,7 +109,6 @@ class CarState(CarStateBase):
     self.t1_steering_override = _T1SteeringOverride()
     self.t1_steering_blend = 0.0
     self.t1_acc_mode = 0
-    self.t1_resume_prompt = False
     self.t1_3a2 = []
     self.t1_fa = None
     self.t1_pt107 = None
@@ -286,7 +285,6 @@ class CarState(CarStateBase):
       distance_raw = int(hud["FOLLOW_DISTANCE"])
       if jetour:
         self.t1_acc_mode = self.cruise_state | (int(hud["GAS_OVERRIDE"]) << 2)
-        self.t1_resume_prompt = bool(hud["GAS_RESUME_UNCERTAIN"])
         if self.t1_acc_mode in (5, 6, 7):
           self.cruise_state = 3
         gap_personality = JETOUR_FOLLOW_RAW_TO_PERSONALITY.get(distance_raw)

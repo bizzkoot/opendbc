@@ -151,6 +151,10 @@ def create_t1_pt160(b, cnt: int, demand: int = 0x10):
   return CanData(0x160, bytes(d), 2)
 
 
+def t1_3a2_accel(data: bytes) -> float:
+  return ((data[0] << 3) | (data[1] >> 5)) * 0.005 - 5.0
+
+
 def t1_3a2_with_accel(d8, accel: float):
   """Replace acceleration in bytes 0 and 1 and update the checksum in byte 7."""
   raw = int(round((min(max(accel, -5.0), 2.0) + 5.0) / 0.005))

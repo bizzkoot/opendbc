@@ -1,6 +1,7 @@
 #pragma once
 
 #include "opendbc/safety/declarations.h"
+#include "opendbc/safety/longitudinal.h"
 #include "opendbc/safety/modes/defaults.h"
 
 // Chery (Jaecoo J7 PHEV, etc.) — TX whitelist for LANE_KEEP; cruise engagement gates safety.controls_allowed
@@ -22,7 +23,6 @@
 #define CHERY_T1_PT107                   0x107U
 #define CHERY_T1_PT160                   0x160U
 #define CHERY_T1_ACC                     0x3A2U
-#define CHERY_T1_ACC_MAX_RAW             1400U
 #define CHERY_T1_ACC_WIN                 60000U
 #define CHERY_T1_ANGLE_ZERO                7801
 #define CHERY_T1_ANGLE_STEP                60
@@ -287,7 +287,12 @@ static bool chery_tx_hook(const CANPacket_t *msg) {
   }
   if (safety_setup.chery_jetour_safety && (msg->addr == CHERY_T1_ACC) && (msg->bus == 0U)) {
     const uint16_t acc_raw = (uint16_t)(((uint16_t)msg->data[0] << 3U) | ((uint16_t)msg->data[1] >> 5U));
-    tx = safety.controls_allowed && (acc_raw <= CHERY_T1_ACC_MAX_RAW);
+    static const LongitudinalLimits CHERY_T1_LONG_LIMITS = {
+      .max_accel = 1400,  // +2.0 m/s²
+      .min_accel = 0,     // -5.0 m/s², including stock braking requests
+      .inactive_accel = -1,  // No inactive value in the unsigned wire encoding.
+    };
+    tx = !longitudinal_accel_checks((int)acc_raw, CHERY_T1_LONG_LIMITS);
     if (tx) {
       safety.chery_t1_acc_ts = safety_ts;
       safety.chery_t1_acc_seen = true;
@@ -309,7 +314,7 @@ static bool chery_fwd_hook(int bus_num, int addr) {
                                  (addr == (int)CHERY_STEER_STATUS))) {
       block = safety.controls_allowed;
     } else if ((addr == (int)CHERY_T1_ACC) && safety_setup.chery_jetour_safety &&
-               safety.controls_allowed && safety.chery_t1_acc_seen &&
+               get_longitudinal_allowed() && safety.chery_t1_acc_seen &&
                (safety_get_ts_elapsed(safety_ts, safety.chery_t1_acc_ts) < CHERY_T1_ACC_WIN)) {
       block = true;
     } else if (addr == (int)CHERY_LANE_KEEP) {
