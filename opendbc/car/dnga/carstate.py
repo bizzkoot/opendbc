@@ -9,8 +9,14 @@ import math
 
 try:
   from openpilot.common.params import Params
-except ImportError:
-  Params = None
+  from openpilot.common.ka2_lat_tune import read_lat_tune
+except (ImportError, ModuleNotFoundError):
+  class Params:
+    def get(self, _key, return_default=False):
+      return None
+
+  def read_lat_tune():
+    return {}
 
 HUD_MULTIPLIER = 1.04
 DNGA_DISTANCE_TO_PERSONALITY = {2: 0, 1: 1, 0: 2}  # 1, 2, and 3 bars respectively
@@ -28,7 +34,16 @@ class CarState(CarStateBase):
     self.shifter_values = can_define.dv["TRANSMISSION"]["GEAR"]
 
     self.is_cruise_latch = False
+    self.mads_enabled = False
+    self.mads_tick = 0
+    self.camera_acc_missing = 0
+    self.camera_acc_dropped_on_pedal = False
+    self.cancel_btn_prev = False
+    self.cancel_confirm = 0
     self.cruise_speed = CRUISE_MIN_KPH * CV.KPH_TO_MS
+    initial_kph = Params().get("InitialCruiseSpeedKph", return_default=True)
+    if initial_kph:
+      self.cruise_speed = self._clip_cruise_speed(float(initial_kph) * CV.KPH_TO_MS)
 
     self.is_plus_btn_latch = False
     self.is_minus_btn_latch = False
@@ -54,7 +69,7 @@ class CarState(CarStateBase):
     self.distance_button = 0
     self.distance_val = 2
     self._gap_personality = None
-    self._params = Params() if Params is not None and CP.openpilotLongitudinalControl else None
+    self._params = Params() if CP.openpilotLongitudinalControl else None
     self.camera_bus_valid = False
 
   @staticmethod
@@ -123,7 +138,9 @@ class CarState(CarStateBase):
     if self.is_plus_btn_latch and not plus_button:
       self.is_cruise_latch = True
     elif self.is_minus_btn_latch and not minus_button:
-      self.cruise_speed = max(CRUISE_MIN_KPH * CV.KPH_TO_MS, current_speed_cluster)
+      # keep the remembered/initial set speed when SET- is pressed below the 30 kph floor (standstill)
+      if current_speed_cluster >= CRUISE_MIN_KPH * CV.KPH_TO_MS:
+        self.cruise_speed = current_speed_cluster
       self.is_cruise_latch = True
 
   def update(self, can_parsers):
@@ -192,8 +209,10 @@ class CarState(CarStateBase):
     self._handle_lkas_button_latch(cp)
 
     ret.invalidLkasSetting = not self.lkas_latch
+    camera_available = False
     if cp_cam.can_valid:
-      ret.cruiseState.available = bool(cp_cam.vl["ACC_CMD_HUD"]["SET_ME_1_2"])
+      camera_available = bool(cp_cam.vl["ACC_CMD_HUD"]["SET_ME_1_2"])
+      ret.cruiseState.available = camera_available
       self.distance_val = int(cp_cam.vl["ACC_CMD_HUD"]["FOLLOW_DISTANCE"])
       if self._params is not None and cp_cam.vl_all["ACC_CMD_HUD"].get("FOLLOW_DISTANCE"):
         personality = DNGA_DISTANCE_TO_PERSONALITY.get(self.distance_val)
@@ -207,19 +226,48 @@ class CarState(CarStateBase):
     prev_minus_button = self.is_minus_btn_latch
 
     minus_button, plus_button, hybrid_cancel = self._read_cruise_buttons(cp)
+    # The PCM mirrors the camera's own brake cancel as the same PCM_BUTTONS.CANCEL pulse the driver
+    # sends, so with MADS a cancel while braking is only accepted if the camera ACC stays on: its own
+    # cancel drops SET_ME_1_2 within ~0.8 s, while a driver cancel leaves the camera ACC engaged.
+    cancel_pressed = bool(cp.vl["PCM_BUTTONS"]["CANCEL"]) or hybrid_cancel
+    cancel_rising = cancel_pressed and not self.cancel_btn_prev
+    self.cancel_btn_prev = cancel_pressed
+    driver_cancel = False
+    if cancel_rising and not (self.mads_enabled and ret.brakePressed):
+      driver_cancel = True
+    elif self.cancel_confirm > 0:
+      if not camera_available:
+        self.cancel_confirm = 0
+      elif self.cancel_confirm == 1:
+        self.cancel_confirm = 0
+        driver_cancel = True
+      else:
+        self.cancel_confirm -= 1
+    if cancel_rising and self.mads_enabled and ret.brakePressed:
+      self.cancel_confirm = int(1.0 / DT_CTRL)
     ret.buttonEvents = [
       *create_button_events(self.distance_button, prev_distance_button, {1: ButtonType.gapAdjustCruise}),
       *create_button_events(int(plus_button), int(prev_plus_button), {1: ButtonType.accelCruise}),
       *create_button_events(int(minus_button), int(prev_minus_button), {1: ButtonType.decelCruise}),
+      *([structs.CarState.ButtonEvent(pressed=True, type=ButtonType.cancel)] if driver_cancel else []),
     ]
 
     self._handle_cruise_speed_buttons(plus_button, minus_button)
     self._handle_cruise_latch_activation(plus_button, minus_button, ret.vEgoCluster)
 
-    if bool(cp.vl["PCM_BUTTONS"]["CANCEL"]) or hybrid_cancel:
+    # 1 Hz cached MADS flag: with MadsEnabled the brake only overrides longitudinal,
+    # so the cruise latch (openpilot's DNGA engagement state) must survive the press.
+    if self.mads_tick <= 0:
+      self.mads_tick = int(1.0 / DT_CTRL)
+      self.mads_enabled = read_lat_tune().get("MadsEnabled", "0") == "1"
+    self.mads_tick -= 1
+
+    # The stock camera ACC we keep engaged cancels itself when the driver brakes and the PCM
+    # mirrors that as PCM_BUTTONS.CANCEL on the main bus. With MADS the brake must not disengage.
+    if driver_cancel or (cancel_pressed and not (self.mads_enabled and ret.brakePressed)):
       self.is_cruise_latch = False
 
-    if ret.brakePressed:
+    if ret.brakePressed and not self.mads_enabled:
       self.is_cruise_latch = False
 
     self.cruise_speed = self._clip_cruise_speed(self.cruise_speed)
@@ -229,6 +277,21 @@ class CarState(CarStateBase):
     ret.cruiseState.standstill = False
     ret.cruiseState.nonAdaptive = False
     ret.cruiseState.enabled = self.is_cruise_latch
+    # The camera ACC drops out on its own while a pedal is held (gas override, brake to low speed)
+    # and re-arms when carcontroller spoofs RES. With MADS hide that dropout from openpilot
+    # (keep available + latch) so it stays engaged and longitudinal resumes on pedal release.
+    # Any other camera ACC-off (driver switched ACC off) is reported at once and clears the latch:
+    # longitudinal off, lateral stays until the driver presses CANCEL.
+    if ret.cruiseState.available:
+      self.camera_acc_missing = 0
+      self.camera_acc_dropped_on_pedal = False
+    elif self.mads_enabled and (ret.brakePressed or ret.gasPressed):
+      self.camera_acc_dropped_on_pedal = True
+      self.camera_acc_missing = 0
+    else:
+      self.camera_acc_missing += 1
+    if self.mads_enabled and self.camera_acc_dropped_on_pedal and self.camera_acc_missing <= int(1.0 / DT_CTRL):
+      ret.cruiseState.available = True
     if not ret.cruiseState.available:
       self.is_cruise_latch = False
 
