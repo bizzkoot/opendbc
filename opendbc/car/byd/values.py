@@ -86,6 +86,12 @@ class CAR(Platforms):
     {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
   )
 
+  BYD_ATTO3_ULTRA = BydPlatformConfig(
+    [BydCarDocs("BYD Atto 3 Ultra 2025-26")],
+    CarSpecs(wheelbase=2.72, steerRatio=16.0),
+    {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
+  )
+
   BYD_M6 = BydPlatformConfig(
     [CarDocs("BYD M6 2024-26", "All", support_type=SupportType.REVIEW)],
     CarSpecs(wheelbase=2.80, steerRatio=16.0),
@@ -139,7 +145,8 @@ ACCEL_MULT = {CAR.BYD_ATTO_3: 26, CAR.BYD_M6: 26, CAR.BYD_SEAL6: 23}
 BYD_OP_LONG_PLATFORMS = tuple(ACCEL_MULT)
 BYD_ATTO_STYLE_PLATFORMS = BYD_OP_LONG_PLATFORMS
 # Sealion 8 keeps ACC on the PT bus; the other camera LKA ports read it on bus 2.
-BYD_CAM_BUS_ACC_PLATFORMS = BYD_OP_LONG_PLATFORMS + (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SHARK)
+BYD_CAM_BUS_ACC_PLATFORMS = BYD_OP_LONG_PLATFORMS + (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SHARK, CAR.BYD_ATTO3_ULTRA)
+BYD_SEAL6_STYLE_ACC_AVAILABLE_PLATFORMS = (CAR.BYD_SEAL6, CAR.BYD_ATTO3_ULTRA)
 PLATFORM_CAM_LKA = BYD_CAM_BUS_ACC_PLATFORMS
 PLATFORM_MPC_LKA = (CAR.BYD_SONG_PLUS_DMI_21,)
 

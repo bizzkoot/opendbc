@@ -75,6 +75,9 @@ PT_PARSER_MSGS = [
 _J7_PETROL_MESSAGE_OVERRIDES = {"TRANSMISSION": "OMODA_TRANSMISSION", "BRAKE_PEDAL": "OMODA_BRAKE"}
 J7_PETROL_PT_PARSER_MSGS = [(_J7_PETROL_MESSAGE_OVERRIDES.get(name, name), hz) for name, hz in PT_PARSER_MSGS]
 CAM_PARSER_MSGS = [("HUD", 20), ("LANE_KEEP", 50), ("ACC_UNCERTAIN", 20)]
+JETOUR_PT_PARSER_MSGS = PT_PARSER_MSGS + [("T1_PT_107", math.nan), ("T1_PT_160", math.nan)]
+JETOUR_CAM_PARSER_MSGS = CAM_PARSER_MSGS + [("STEER_STATUS", math.nan), ("T1_ACC_3A2", math.nan)]
+JETOUR_FOLLOW_RAW_TO_PERSONALITY = {1: 0, 2: 1, 3: 2}
 # iCaur PT: only bus-0 signals CarState reads. Do NOT require HUD/LANE_KEEP on PT —
 # HUD now forwards natively (Omoda-style); LANE_KEEP is still blocked cam->PT and
 # re-emitted by CarController. Cam ADAS (HUD/LANE_KEEP) stay on ICAUR_CAM for parse.
@@ -131,6 +134,7 @@ TIGGO_DISABLE_HUD_OVERRIDE = True
 TIGGO_DISABLE_STOP_AND_GO = True
 CHERY_NATIVE_HUD_FWD_PARAM = 8
 CHERY_TIGGO22_SAFETY_PARAM = 16
+CHERY_JETOUR_SAFETY_PARAM = 32
 # Tiggo 8 Pro 2022-24: 0x220 STEER_CMD is EPS torque. High from stock cam max (11-bit).
 class Tiggo22SteerLimits:
   STEER_MAX = 134
@@ -201,6 +205,10 @@ class Footnote(Enum):
     "Support: under validation on chery_general_pt.dbc (Jaecoo J7 petrol). Gear and brake use the Omoda messages.",
     Column.LONGITUDINAL,
   )
+  JETOUR_T1_NOTE = CarFootnote(
+    "Initial i-DM PHEV port from 2025-26 vehicle logs; steering and control require vehicle validation.",
+    Column.LONGITUDINAL,
+  )
 
 
 CHERY_SUPPORT_COMMON_FIELDS = {
@@ -253,6 +261,11 @@ class CAR(Platforms):
   CHERY_ICAUR_03 = PlatformConfig(
     [chery_car("iCaur 03 2024-26", Footnote.J7_NOTE)],
     CarSpecs(wheelbase=2.71, steerRatio=16.0),  # steerRatio matches Jaecoo J7
+    dbc_dict("chery_general_pt", None),
+  )
+  CHERY_JETOUR_T1_IDM_PHEV = PlatformConfig(
+    [chery_car("Jetour T1 i-DM PHEV 2025-26", Footnote.JETOUR_T1_NOTE)],
+    CarSpecs(wheelbase=2.80, steerRatio=16.0),
     dbc_dict("chery_general_pt", None),
   )
 

@@ -1,14 +1,18 @@
+import os
+
 from opendbc.car import structs
 from opendbc.car import get_safety_config
 from opendbc.car.interfaces import CarInterfaceBase
 from opendbc.car.chery.carcontroller import CarController
 from opendbc.car.chery.carstate import CarState
+from opendbc.car.chery.radar_interface import RadarInterface
 from opendbc.car.chery.values import (
   CAR,
   HUD_OVERRIDE_DISABLED,
   TIGGO_PLATFORMS,
   TORQUE_SPOOF_DISABLED,
   CHERY_ICAUR_SAFETY_PARAM,
+  CHERY_JETOUR_SAFETY_PARAM,
   CHERY_OMODA_NO_TORQUE_SPOOF_PARAM,
   CHERY_OMODA_SAFETY_PARAM,
   TIGGO_DISABLE_STOP_AND_GO,
@@ -23,6 +27,7 @@ from opendbc.car.chery.values import (
 class CarInterface(CarInterfaceBase):
   CarState = CarState
   CarController = CarController
+  RadarInterface = RadarInterface
 
   @staticmethod
   def _get_params(ret, candidate, fingerprint, car_fw, alpha_long, is_release, docs):
@@ -37,7 +42,16 @@ class CarInterface(CarInterfaceBase):
     ret.wheelSpeedFactor = 0.832
     ret.openpilotLongitudinalControl = False
     ret.radarUnavailable = True
-    if candidate == CAR.CHERY_OMODA_5:
+    if candidate == CAR.CHERY_JETOUR_T1_IDM_PHEV:
+      ret.wheelSpeedFactor = 0.891
+      ret.safetyConfigs[0].safetyParam |= CHERY_JETOUR_SAFETY_PARAM | CHERY_NATIVE_HUD_FWD_PARAM
+      ret.autoResumeSng = False
+      ret.steerActuatorDelay = 0.08
+      if os.path.exists("/data/t1_long_activo"):
+        ret.openpilotLongitudinalControl = True
+        ret.longitudinalActuatorDelay = 0.5
+        ret.stopAccel = -2.0
+    elif candidate == CAR.CHERY_OMODA_5:
       ret.safetyConfigs[0].safetyParam = CHERY_OMODA_SAFETY_PARAM
     elif candidate == CAR.CHERY_TIGGO_8_PRO_2025:
       if TIGGO_DISABLE_STOP_AND_GO:

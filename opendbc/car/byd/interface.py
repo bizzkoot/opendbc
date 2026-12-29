@@ -57,6 +57,7 @@ BYD_CONTROL_PROFILES: dict[str, BydControlProfile] = {
     pcm_cruise=True,
   ),
   CAR.BYD_SHARK: _STOCK_ACC_PROFILE,
+  CAR.BYD_ATTO3_ULTRA: _STOCK_ACC_PROFILE,
   CAR.BYD_SEALION8_DMI: BydControlProfile(
     CamLkaCarState,
     CamLkaCarController,

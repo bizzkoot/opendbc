@@ -370,6 +370,12 @@ typedef struct {
   uint16_t chery_ws_fr_raw;
   uint16_t chery_ws_bl_raw;
   uint16_t chery_ws_br_raw;
+  uint32_t chery_t1_acc_ts;
+  bool chery_t1_acc_seen;
+  uint32_t chery_t1_gas_tap_ts;
+  bool chery_t1_gas_tap_seen;
+  uint32_t chery_t1_gas_tap_win;
+  bool chery_t1_lk_active;
 
   bool dnga_prev_res_plus;
   bool dnga_prev_set_minus;
@@ -434,6 +440,7 @@ typedef struct {
   bool chery_icaur_safety;
   bool chery_native_hud_fwd;
   bool chery_tiggo22_safety;
+  bool chery_jetour_safety;
 } SafetySetup;
 
 typedef struct {

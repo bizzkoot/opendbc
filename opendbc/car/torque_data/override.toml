@@ -12,6 +12,7 @@ legend = ["LAT_ACCEL_FACTOR", "MAX_LAT_ACCEL_MEASURED", "FRICTION"]
 
 # BYD angle based controllers
 "BYD_ATTO_3" = [nan, 2.0, nan]
+"BYD_ATTO3_ULTRA" = [2.5, 2.5, 0.1]
 
 # New subarus angle based controllers
 "SUBARU_FORESTER_2022" = [nan, 3.0, nan]
@@ -139,6 +140,7 @@ legend = ["LAT_ACCEL_FACTOR", "MAX_LAT_ACCEL_MEASURED", "FRICTION"]
 "BYD_SHARK" = [2.5, 2.5, 0.1]
 "BYD_SEALION8_DMI" = [2.5, 2.5, 0.1]
 "CHERY_JAECOO_J7_PHEV" = [2.5, 2.5, 0.1]
+"CHERY_JETOUR_T1_IDM_PHEV" = [2.5, 2.5, 0.1]
 "CHERY_JAECOO_J7_PETROL" = [2.5, 2.5, 0.1]
 "CHERY_TIGGO_8_PRO_2025" = [2.5, 2.5, 0.1]
 "CHERY_TIGGO_8_PRO_2022_2024" = [2.5, 2.5, 0.1]

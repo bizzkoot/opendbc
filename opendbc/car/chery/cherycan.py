@@ -102,6 +102,79 @@ def create_hud_override(packer, cam_hud: dict, counter: int):
   return packer.make_can_msg("HUD", CANBUS.main_bus, signals)
 
 
+def create_t1_gas_tap(t1_fa, pedal: int = 0x0B):
+  """Build the camera-only 0xFA pedal tap with an inverted additive checksum."""
+  from opendbc.car.can_definitions import CanData
+  b0, b1, b4, b5, cnt = t1_fa
+  d = [b0, b1, 0, pedal, b4, b5, pedal, 0x80 | ((cnt + 1) & 0xF)]
+  d[2] = (~sum(d)) & 0xFF
+  return CanData(0xFA, bytes(d), 2)
+
+
+def _t1_crc8(d) -> int:
+  """Compute SAE J1850 CRC-8 for 0x107 and 0x160."""
+  c = 0xFF
+  for b in d:
+    c ^= b
+    for _ in range(8):
+      c = ((c << 1) ^ 0x1D) & 0xFF if c & 0x80 else (c << 1) & 0xFF
+  return c ^ 0xFF
+
+
+def create_t1_gas_tap2(t1_fa, cnt: int, pedal: int = 0x0B):
+  """Build 0xFA with a rolling counter. A zero pedal value clears the pressed bit."""
+  from opendbc.car.can_definitions import CanData
+  b0, b1, b4, b5, _ = t1_fa
+  d = [b0, b1, 0, pedal, b4, b5, pedal, (0x80 if pedal else 0) | (cnt & 0xF)]
+  d[2] = (~sum(d)) & 0xFF
+  return CanData(0xFA, bytes(d), 2)
+
+
+def create_t1_pt107(b, cnt: int, pressed: bool = True):
+  """Copy 0x107 to the camera with byte 14 bit 7 set when pressed."""
+  from opendbc.car.can_definitions import CanData
+  d = list(b[:32])
+  if pressed:
+    d[14] |= 0x80
+  d[30] = (d[30] & 0xF0) | (cnt & 0xF)
+  d[31] = _t1_crc8(d[:31])
+  return CanData(0x107, bytes(d), 2)
+
+
+def create_t1_pt160(b, cnt: int, demand: int = 0x10):
+  """Copy 0x160 to the camera with the requested demand in byte 1."""
+  from opendbc.car.can_definitions import CanData
+  d = list(b[:8])
+  d[1] = max(d[1], demand)
+  d[6] = (d[6] & 0xF0) | (cnt & 0xF)
+  d[7] = _t1_crc8(d[:7])
+  return CanData(0x160, bytes(d), 2)
+
+
+def t1_3a2_with_accel(d8, accel: float):
+  """Replace acceleration in bytes 0 and 1 and update the checksum in byte 7."""
+  raw = int(round((min(max(accel, -5.0), 2.0) + 5.0) / 0.005))
+  n = bytearray(d8[:8])
+  n[0] = (raw >> 3) & 0xFF
+  n[1] = ((raw & 7) << 5) | (n[1] & 0x1F)
+  n[7] = chery_checksum(0x3A2, None, n)
+  return bytes(n)
+
+
+def t1_3a2_hold(d8):
+  """Encode the stock standstill request while preserving byte 5 and the counter."""
+  n = bytearray(d8[:8])
+  n[0], n[1], n[2], n[3], n[4] = 0x4B, 0x16, 0x00, 0x00, 0x12
+  n[7] = chery_checksum(0x3A2, None, n)
+  return bytes(n)
+
+
+def create_t1_acc_3a2(d8):
+  """Forward the camera ACC request unchanged to the powertrain bus."""
+  from opendbc.car.can_definitions import CanData
+  return CanData(0x3A2, bytes(d8[:8]), 0)
+
+
 def create_pcm_button(packer, counter: int, bus: int, button: str):
   """Build a PCM_BUTTONS frame asserting exactly one of ICC_TOGGLE / CRUISE_BUTTON (SET) / RES_BUTTON.
 
@@ -170,6 +243,11 @@ def create_eps_passthrough(packer, steering_angle_deg: float, driver_torque: int
     "DRIVER_TORQUE": int(max(0, min(driver_torque, 127))),
     "COUNTER": int(counter) % 16,
   })
+
+
+def create_lkas_info_passthrough(packer, raw):
+  """Forward the EPS LKAS_INFO frame with the stock counter."""
+  return packer.make_can_msg("LKAS_INFO", CANBUS.cam_bus, dict(raw))
 
 
 def create_lkas_info_torque_spoof(packer, lkas_enable, spoof_active,
